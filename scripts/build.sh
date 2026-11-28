@@ -31,10 +31,10 @@ Options:
   --dry-run                     print the docker commands without running them
   -h, --help
 
-Options may also come from the environment: DSH_VERSION, DSH_TOOLSET,
-DSH_PLATFORMS, DSH_IMAGE, DSH_EXTRA_APT_PACKAGES, DSH_NODE_IMAGE, DSH_NPM_REGISTRY.
-On a terminal and without --yes the script asks for release, toolset, platforms
-and extra packages.
+Options may also come from build.env (created by scripts/build-env.sh) and
+from the environment: DSH_VERSION, DSH_TOOLSET, DSH_PLATFORMS, DSH_IMAGE,
+DSH_EXTRA_APT_PACKAGES, DSH_NODE_IMAGE, DSH_NPM_REGISTRY. On a terminal and
+without --yes the script asks for release, toolset, platforms and extra packages.
 EOF
 }
 

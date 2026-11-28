@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+. "$(dirname "${BASH_SOURCE[0]}")/deploy-common.sh"
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/deploy-patch.sh [--dir <path>] [--force] [--dry-run]
+
+Write <dir>/cordis.patch.yml from templates/cordis.patch.yml. Values come from
+the environment: MODEL_ID, MODEL_NAME, CONTEXT_WINDOW, MAX_TOKENS. Normally
+called by scripts/deploy-init.sh.
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --dir)
+      [ "$#" -ge 2 ] || die "--dir requires a value"
+      DEPLOY_DIR="$2"
+      shift 2
+      ;;
+    --dir=*)
+      DEPLOY_DIR="${1#*=}"
+      shift
+      ;;
+    --force)
+      FORCE=1
+      shift
+      ;;
+    --dry-run)
+      DRY_RUN=1
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      die "unknown option: $1 (see --help)"
+      ;;
+  esac
+done
+
+require_value MODEL_ID "set MODEL_ID or run scripts/deploy-init.sh"
+require_value MODEL_NAME "set MODEL_NAME or run scripts/deploy-init.sh"
+CONTEXT_WINDOW="${CONTEXT_WINDOW:-128000}"
+MAX_TOKENS="${MAX_TOKENS:-8192}"
+
+check_plain "${MODEL_ID}" "MODEL_ID"
+check_plain "${MODEL_NAME}" "MODEL_NAME"
+case "${CONTEXT_WINDOW}" in
+  ""|*[!0-9]*) die "CONTEXT_WINDOW must be a positive integer, got '${CONTEXT_WINDOW}'" ;;
+esac
+case "${MAX_TOKENS}" in
+  ""|*[!0-9]*) die "MAX_TOKENS must be a positive integer, got '${MAX_TOKENS}'" ;;
+esac
+if [ "${CONTEXT_WINDOW}" -le 0 ] || [ "${MAX_TOKENS}" -le 0 ]; then
+  die "CONTEXT_WINDOW and MAX_TOKENS must be positive integers"
+fi
+if [ "${MAX_TOKENS}" -ge "${CONTEXT_WINDOW}" ]; then
+  die "MAX_TOKENS must be less than CONTEXT_WINDOW"
+fi
+
+content="$(render cordis.patch.yml)"
+content="${content//\{\{MODEL_ID\}\}/${MODEL_ID}}"
+content="${content//\{\{MODEL_NAME\}\}/${MODEL_NAME}}"
+content="${content//\{\{CONTEXT_WINDOW\}\}/${CONTEXT_WINDOW}}"
+content="${content//\{\{MAX_TOKENS\}\}/${MAX_TOKENS}}"
+
+write_file "${DEPLOY_DIR}/cordis.patch.yml" "${content}"

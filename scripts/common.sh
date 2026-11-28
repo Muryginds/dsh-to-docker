@@ -3,6 +3,11 @@
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "${SCRIPT_DIR}")"
 
+BUILD_ENV_FILE="${DSH_BUILD_ENV:-${ROOT_DIR}/build.env}"
+if [ -f "${BUILD_ENV_FILE}" ]; then
+  . "${BUILD_ENV_FILE}"
+fi
+
 IMAGE="${DSH_IMAGE:-}"
 RELEASE="${DSH_VERSION:-}"
 RELEASE_SET=0

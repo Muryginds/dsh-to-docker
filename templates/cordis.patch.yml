@@ -1,0 +1,23 @@
+- id: llm-pi-ai
+  config:
+    providers:
+      org-proxy:
+        displayName: Org Proxy
+        apiKeyEnv: ORG_PROXY_API_KEY
+        api: openai-completions
+        # baseURL — обычное строковое поле, поэтому значение читаем из env.
+        baseURL: !!js process.env.ORG_PROXY_BASE_URL
+        compat:
+          supportsDeveloperRole: false
+          maxTokensField: max_tokens
+          # thinkingFormat: deepseek
+        models:
+          - id: '{{MODEL_ID}}'
+            name: '{{MODEL_NAME}}'
+            contextWindow: {{CONTEXT_WINDOW}}
+            maxTokens: {{MAX_TOKENS}}
+            # Чтобы получить меню Effort, раскомментируйте:
+            # reasoningEfforts:
+            #   off:
+            #   high: high
+            #   max: max

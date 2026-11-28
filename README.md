@@ -2,92 +2,78 @@
 
 Docker-образ [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness) — Web UI и CLI агентного харнесса DeepSeek в контейнере. Образ собирается из готового npm-пакета `@deepseek-ai/dsh`; здесь только упаковка, исходники dsh в репозитории отсутствуют.
 
-- Образ: [`muryginds/dsh`](https://hub.docker.com/r/muryginds/dsh) — теги `latest`, `<версия>`, суффикс `-minimal` для облегчённого набора инструментов
-- dsh — developer preview: ломающие изменения между версиями возможны, каждая версия образа пиннит свою версию dsh
+- Образ: [`muryginds/dsh`](https://hub.docker.com/r/muryginds/dsh) — неизменяемые теги `<версия>-r<N>` и подвижные `latest`, `<версия>`; суффикс `-minimal` для облегчённого набора инструментов
+- dsh — developer preview: ломающие изменения между версиями возможны, каждая версия образа фиксирует свою версию dsh
 
-## Быстрый старт
+## Два сценария
+
+| Сценарий | Команды |
+|---|---|
+| Собрать образ и опубликовать в Docker Hub | `scripts/build-env.sh` → `scripts/docker-login.sh` → `scripts/build.sh` → `scripts/publish.sh` |
+| Развёрнуть образ на рабочей станции | `scripts/deploy-init.sh` → `cd deploy && docker compose up -d` |
+
+Пошаговая инструкция с вопросами, проверками и диагностикой — [docs/USER-GUIDE.md](docs/USER-GUIDE.md).
+
+## Структура
+
+| Путь | Назначение |
+|---|---|
+| `Dockerfile`, `docker-entrypoint.sh` | сборка образа и entrypoint |
+| `scripts/` | сборка, публикация, генерация `build.env`, вход в Docker Hub, генерация развёртывания |
+| `templates/` | шаблоны `build.env`, `.env`, `docker-compose.yml`, `cordis.patch.yml`, `README.md` |
+| `docs/USER-GUIDE.md` | инструкция пользователя |
+| `deploy/` | локальные файлы развёртывания; в git не попадают |
+
+## Быстрый старт: развёртывание
 
 ```sh
 git clone https://github.com/Muryginds/dsh-to-docker.git
 cd dsh-to-docker
-cp .env.example .env      # впишите DEEPSEEK_API_KEY
-mkdir -p workspace        # сюда монтируются проекты агента
+scripts/deploy-init.sh
+cd deploy
 docker compose up -d
 docker compose logs -f dsh
 ```
 
-Дождитесь строки `dsh web: http://localhost:3080/?token=…` и откройте ссылку: токен живёт до перезапуска контейнера, браузер обменяет его на cookie на 30 дней. Предупреждение `no sandbox runner works in this container` в логах нормально — см. [Sandbox](#sandbox). Без compose:
-
-```sh
-docker run -d --name dsh -p 3080:3080 -v dsh-data:/data -v "$PWD/workspace:/workspace" \
-  -e DEEPSEEK_API_KEY muryginds/dsh:latest
-docker logs dsh
-```
-
-| Путь в контейнере | Что там | Куда монтировать |
-|---|---|---|
-| `/data` | `DSH_HOME=/data/.dsh` (профили, сессии, ключи, настройки, логи), `DSH_AGENTS_HOME=/data/.agents` | named volume |
-| `/workspace` | Корень workspace по умолчанию и рабочая директория команд агента | каталог с проектом |
-
-Контейнер работает от `node` (uid 1000): смонтированные каталоги должны быть доступны этому uid на запись. Любая команда кроме `web` уходит напрямую в `dsh`:
-
-```sh
-docker run --rm muryginds/dsh:latest --version
-docker run --rm muryginds/dsh:latest headless "перечисли пакеты"   # одноразичная задача
-```
-
-## Модель и корпоративный прокси
-
-Ключ вводится в **Settings → Models** (хранится в `/data/.dsh/.credentials.yaml`) или задается переменной `DEEPSEEK_API_KEY`. Формат ключа произвольный — он уходит в заголовке `x-api-key` как есть.
-
-| Прокси | Как подключить |
-|---|---|
-| Говорит по Messages API (Anthropic-протокол, как `https://api.deepseek.com/anthropic`) | `DEEPSEEK_API_KEY` + `DEEPSEEK_BASE_URL` в `.env` (или в UI). dsh добавит `/v1/messages`; базовый URL — без учётных данных, query и fragment |
-| То же, но другие id моделей | Дополнительно список `models` — вариант 1 в [`cordis.patch.example.yml`](cordis.patch.example.yml) |
-| Только OpenAI-совместимый | **Settings → Models → Add model provider → Custom model API** (протокол OpenAI Chat Completions или Responses) или вариант 2 в `cordis.patch.example.yml` |
-
-`DEEPSEEK_BASE_URL` читается только из окружения контейнера или `/data/.dsh/.env`, но не из `.env` проекта. Для неофициального endpoint список моделей не запрашивается — используются встроенные `deepseek-flash` и `deepseek-v4-pro`.
-
-## Переменные
-
-Все переменные задаются в `.env` (шаблон — [`.env.example`](.env.example)).
-
-| Переменная | По умолчанию | Назначение |
-|---|---|---|
-| `DEEPSEEK_API_KEY` | — | Ключ DeepSeek или токен прокси |
-| `DEEPSEEK_BASE_URL` | официальный API | Messages-совместимый endpoint |
-| `DSH_PORT` / `DSH_HOST_PORT` | `3080` / `3080` | Порт в контейнере / на хосте |
-| `DSH_PUBLIC_URL` | `http://localhost:<port>/` | Адрес в ссылке для входа и в `DSH_WEB_URL`; `none` — отключить |
-| `DSH_TRUSTED_HOSTS` | — | Хосты (`host` или `host:port` через пробел), с которых разрешён доступ к `/api`: всё, кроме `localhost`, без них получает 403 |
-| `DSH_TLS_CERT`, `DSH_TLS_KEY` | — | TLS на listener'е, пути внутри контейнера |
-| `DSH_HOST` | авто | IP интерфейса внутри контейнера для `--host` |
-| `DSH_PERMISSION_MODE` | авто | `read-only` / `workspace-write` / `danger-full-access`; пусто — авто-выбор, см. [Sandbox](#sandbox) |
-| `DSH_TELEMETRY_MODE` | — | `DISABLED` выключает OTel-выгрузку |
-| `DSH_PROFILE` | `web` | Профиль dsh |
-| `DSH_EXTRA_ARGS` | — | Дополнительные флаги `dsh web` |
-| `DSH_IMAGE`, `DSH_TAG`, `DSH_WORKSPACE` | — | Только для `docker compose` |
+`deploy-init.sh` спросит адрес прокси, токен, модель, образ, тег, порт и каталог проектов и соберёт в `deploy/` готовый набор: `.env`, `docker-compose.yml`, `cordis.patch.yml`, `README.md`. Адрес прокси и токен остаются в `.env`; патч читает их через `!!js` и `apiKeyEnv`.
 
 ## Сборка и публикация
 
-Нужны `docker` с buildx и `curl`; `jq` необязателен. Без флагов в терминале скрипты спрашивают версию, набор инструментов, платформы и доп. пакеты; в CI работают молча с значениями по умолчанию (`--yes`).
-
 ```sh
-./scripts/build.sh                                   # собрать локально (--load), проверка dsh --version
-./scripts/publish.sh                                 # собрать и запушить все теги
-./scripts/publish.sh --yes --platforms linux/amd64,linux/arm64 --toolset minimal
-./scripts/build.sh --dry-run                         # показать команды docker без запуска
+scripts/build-env.sh      # один раз: build.env с образом, версией, toolset, логином и токеном Docker Hub
+scripts/docker-login.sh   # docker login по токену из build.env
+scripts/build.sh          # локальная сборка (--load) и проверка dsh --version
+scripts/publish.sh        # сборка и push: неизменяемый -r<N> плюс алиасы
 ```
+
+`build.sh` и `publish.sh` читают `build.env` автоматически; флаги командной строки имеют приоритет. `build.env` получает права `600` и в git не попадает.
 
 | Параметр | Значения | По умолчанию |
 |---|---|---|
 | `--version` | dist-tag npm (`latest`, `next`, `alpha`) или точная версия | `latest` |
 | `--toolset` | `full` (git, python3 + pip, build-essential, …) или `minimal` | `full` |
-| `--extra-packages` | Дополнительные apt-пакеты через пробел | — |
-| `--platforms` | Через запятую; локальная сборка — только первая | `linux/amd64` |
+| `--extra-packages` | дополнительные apt-пакеты через пробел | — |
+| `--platforms` | через запятую; локальная сборка — только первая | `linux/amd64` |
 | `--image` | `namespace/name` | `muryginds/dsh` |
-| `--node-image`, `--npm-registry` | Базовый образ, реестр npm | `node:24-bookworm-slim`, npmjs |
+| `--revision` | номер сборки в теге `<версия>-r<N>` (`publish.sh`) | первый свободный |
+| `--overwrite` | разрешить заменить существующий `-r<N>` (`publish.sh`) | — |
+| `--allow-dirty` | разрешить публикацию из незакоммиченного дерева (`publish.sh`) | — |
 
-Теги: `<версия>` плюс по тегу на каждый npm dist-tag, который на неё указывает (`latest`, `next`, `alpha`); для `minimal` добавляется суффикс. Для мультиархитектурной сборки скрипт создаёт buildx-builder `dsh-builder` и не меняет builder по умолчанию. Тот же параметр можно задать переменной окружения `DSH_<ИМЯ>` (`DSH_VERSION`, `DSH_TOOLSET`, `DSH_PLATFORMS`, `DSH_IMAGE`, `DSH_EXTRA_APT_PACKAGES`, …).
+Теги: каждая публикация создаёт **неизменяемый** `<версия>-r<N>` и переводит на него **подвижные** алиасы — `<версия>` и по тегу на каждый npm dist-tag, который на неё указывает (`latest`, `next`, `alpha`). Для `minimal` добавляется суффикс `-minimal`. Метка `org.opencontainers.image.revision` хранит коммит, из которого собран образ. Чтобы получать ровно тот же образ независимо от новых заливок, фиксируйте тег: `DSH_TAG=0.2.2-rc.5-r2`.
+
+Для мультиархитектурной сборки скрипт создаёт buildx-builder `dsh-builder` и не меняет builder по умолчанию. Тот же параметр можно задать переменной окружения `DSH_<ИМЯ>` (`DSH_VERSION`, `DSH_TOOLSET`, `DSH_PLATFORMS`, `DSH_IMAGE`, `DSH_REVISION`, `DSH_EXTRA_APT_PACKAGES`, …).
+
+## Переменные
+
+| Переменная | Где | Назначение |
+|---|---|---|
+| `DSH_IMAGE`, `DSH_VERSION`, `DSH_TOOLSET`, `DSH_PLATFORMS`, `DSH_REVISION` | `build.env` | что собирать и как тегировать |
+| `DSH_EXTRA_APT_PACKAGES`, `DSH_NODE_IMAGE`, `DSH_NPM_REGISTRY`, `DSH_BUILDER` | `build.env` | тонкая настройка сборки |
+| `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` | `build.env` | вход в Docker Hub для публикации |
+| `ORG_PROXY_API_KEY`, `ORG_PROXY_BASE_URL` | `deploy/.env` | токен и адрес OpenAI-совместимого прокси |
+| `DSH_IMAGE`, `DSH_TAG` | `deploy/.env` | какой образ запускать |
+| `DSH_HOST_PORT`, `DSH_WORKSPACE`, `DSH_PUBLIC_URL` | `deploy/.env` | порт на хосте, каталог проектов, ссылка для входа |
+| `DSH_PERMISSION_MODE` | `deploy/.env` | режим sandbox; по умолчанию авто-выбор, см. [Sandbox](#sandbox) |
 
 ## Sandbox
 
