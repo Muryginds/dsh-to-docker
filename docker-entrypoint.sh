@@ -22,7 +22,7 @@ try {
 }
 const bwrap = spawnSync("bwrap", ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--", "true"], { timeoutMs: 5000, stdio: "ignore" })
 verdicts.push(["bwrap", bwrap.status === 0 ? "full" : "unusable"])
-process.stdout.write(verdicts.map(([name, verdict]) => `${name}=${verdict}`).join(" "))
+process.stdout.write(verdicts.map(([name, verdict]) => name + "=" + verdict).join(" "))
 process.exit(verdicts.some(([, verdict]) => verdict !== "unusable") ? 0 : 1)
 '
 
@@ -33,6 +33,33 @@ log() {
 die() {
   log "$*"
   exit 1
+}
+
+validate_runtime() {
+  case "${DSH_PORT}" in
+    ""|*[!0-9]*) die "DSH_PORT must be a port number, got '${DSH_PORT}'" ;;
+  esac
+  if [ "${DSH_PORT}" -lt 1 ] || [ "${DSH_PORT}" -gt 65535 ]; then
+    die "DSH_PORT must be between 1 and 65535"
+  fi
+  [ -n "${DSH_PROFILE}" ] || die "DSH_PROFILE must not be empty"
+  case "${DSH_PERMISSION_MODE:-}" in
+    ""|read-only|workspace-write|danger-full-access) ;;
+    *) die "DSH_PERMISSION_MODE must be read-only, workspace-write or danger-full-access" ;;
+  esac
+  case "${DSH_REQUIRE_SANDBOX:-}" in
+    ""|0|1) ;;
+    *) die "DSH_REQUIRE_SANDBOX must be 0 or 1" ;;
+  esac
+  if [ "${DSH_REQUIRE_SANDBOX:-0}" = "1" ] && [ "${DSH_PERMISSION_MODE:-}" = "danger-full-access" ]; then
+    die "DSH_REQUIRE_SANDBOX=1 cannot be combined with DSH_PERMISSION_MODE=danger-full-access"
+  fi
+  if [ -n "${DSH_TLS_CERT:-}" ] && [ -n "${DSH_TLS_KEY:-}" ]; then
+    [ -r "${DSH_TLS_CERT}" ] || die "DSH_TLS_CERT is not readable: ${DSH_TLS_CERT}"
+    [ -r "${DSH_TLS_KEY}" ] || die "DSH_TLS_KEY is not readable: ${DSH_TLS_KEY}"
+  elif [ -n "${DSH_TLS_CERT:-}" ] || [ -n "${DSH_TLS_KEY:-}" ]; then
+    die "DSH_TLS_CERT and DSH_TLS_KEY must be set together"
+  fi
 }
 
 detect_host() {
@@ -64,7 +91,7 @@ ensure_writable() {
   local dir
   for dir in "${DSH_HOME}" "${DSH_AGENTS_HOME}"; do
     if ! mkdir -p "${dir}" 2>/dev/null || [ ! -w "${dir}" ]; then
-      log "WARNING: ${dir} is not writable by uid $(id -u); mount a writable volume there"
+      die "${dir} is not writable by uid $(id -u); mount a writable volume there"
     fi
   done
   if [ ! -w "${PWD}" ]; then
@@ -88,10 +115,13 @@ select_permission_mode() {
     log "sandbox runners: ${SANDBOX_REPORT}"
     return
   fi
+  if [ "${DSH_REQUIRE_SANDBOX:-0}" = "1" ]; then
+    die "no sandbox runner works in this container (${SANDBOX_REPORT}); DSH_REQUIRE_SANDBOX=1 refuses danger-full-access"
+  fi
   export DSH_PERMISSION_MODE=danger-full-access
   log "WARNING: no sandbox runner works in this container (${SANDBOX_REPORT})"
   log "         using DSH_PERMISSION_MODE=danger-full-access: the container is the only isolation boundary"
-  log "         set DSH_PERMISSION_MODE explicitly (for example workspace-write) to fail closed instead"
+  log "         set DSH_PERMISSION_MODE explicitly or DSH_REQUIRE_SANDBOX=1 to fail closed instead"
 }
 
 web_args() {
@@ -101,21 +131,24 @@ web_args() {
     WEB_ARGS+=(--public-url "${public_url}")
   fi
   local entry
-  for entry in $(printf '%s' "${DSH_TRUSTED_HOSTS:-}" | tr ',' ' '); do
+  while IFS= read -r entry; do
+    [ -n "${entry}" ] || continue
+    case "${entry}" in
+      *[[:space:]]*) die "DSH_TRUSTED_HOSTS entries must not contain whitespace: '${entry}'" ;;
+    esac
     WEB_ARGS+=(--trusted-host "${entry}")
-  done
-  if [ -n "${DSH_TLS_CERT:-}" ] && [ -n "${DSH_TLS_KEY:-}" ]; then
+  done < <(printf '%s\n' "${DSH_TRUSTED_HOSTS:-}" | tr ',' '\n')
+  if [ -n "${DSH_TLS_CERT:-}" ]; then
     WEB_ARGS+=(--tls-cert "${DSH_TLS_CERT}" --tls-key "${DSH_TLS_KEY}")
-  elif [ -n "${DSH_TLS_CERT:-}" ] || [ -n "${DSH_TLS_KEY:-}" ]; then
-    die "DSH_TLS_CERT and DSH_TLS_KEY must be set together"
   fi
-  for entry in ${DSH_EXTRA_ARGS:-}; do
-    WEB_ARGS+=("${entry}")
-  done
+  local extra=()
+  read -r -a extra <<< "${DSH_EXTRA_ARGS:-}"
+  WEB_ARGS+=(${extra[@]+"${extra[@]}"})
 }
 
 healthcheck() {
   local host port scheme
+  local args=(--fail --silent --show-error --output /dev/null --max-time 4)
   host="$(cat "${HOST_FILE}" 2>/dev/null || true)"
   [ -n "${host}" ] || host="$(detect_host)"
   case "${host}" in
@@ -125,22 +158,25 @@ healthcheck() {
   scheme="http"
   if [ -n "${DSH_TLS_CERT:-}" ]; then
     scheme="https"
+    args+=(--insecure)
   fi
-  curl --insecure --silent --output /dev/null --max-time 4 "${scheme}://${host}:${port}/"
+  curl "${args[@]}" "${scheme}://${host}:${port}/favicon.svg"
 }
 
 case "${1:-web}" in
   web)
     shift || true
+    validate_runtime
     ensure_writable
     select_permission_mode
     BIND_HOST="${DSH_HOST:-$(detect_host)}"
-    printf '%s\n' "${BIND_HOST}" > "${HOST_FILE}"
+    printf '%s\n' "${BIND_HOST}" > "${HOST_FILE}" || die "cannot write ${HOST_FILE}"
     web_args
     log "profile=${DSH_PROFILE} host=${BIND_HOST} port=${DSH_PORT} home=${DSH_HOME}"
     exec dsh "${WEB_ARGS[@]}" "$@"
     ;;
   healthcheck)
+    validate_runtime
     healthcheck
     ;;
   *)

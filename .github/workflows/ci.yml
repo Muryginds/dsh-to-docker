@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ShellCheck
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+      - name: Static checks, dry runs and Compose generation
+        run: tests/verify.sh
+
+  image:
+    needs: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        toolset: [full, minimal]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: |
+            dsh-to-docker:ci-${{ matrix.toolset }}
+            local/dsh-to-docker:ci-${{ matrix.toolset }}
+          build-args: |
+            TOOLSET=${{ matrix.toolset }}
+          cache-from: type=gha,scope=${{ matrix.toolset }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.toolset }}
+      - name: Runtime smoke test
+        run: tests/runtime-smoke.sh dsh-to-docker:ci-${{ matrix.toolset }}
+      - name: Proxy smoke test
+        if: matrix.toolset == 'full'
+        run: tests/proxy-smoke.sh local/dsh-to-docker:ci-full
