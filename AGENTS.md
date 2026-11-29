@@ -13,7 +13,7 @@ Two user paths:
 
 ## Verify changes
 
-- `tests/verify.sh` runs bash syntax, ShellCheck (when installed), release/deploy dry-runs, generated-file checks, Compose config (when `docker compose` is available), entrypoint mocks and validation paths. CI (`.github/workflows/ci.yml`) additionally builds `full`/`minimal` images and runs `tests/runtime-smoke.sh <image>`; it never publishes.
+- `tests/verify.sh` runs bash syntax, ShellCheck (when installed), release/deploy dry-runs, generated-file checks, Compose config (when `docker compose` is available), entrypoint mocks and validation paths. CI (`.github/workflows/ci.yml`) additionally builds `full`/`minimal` images, runs `tests/runtime-smoke.sh <image>` and runs `tests/proxy-smoke.sh <image>` for `full`; it never publishes.
 - `bash -n release/scripts/*.sh deploy/scripts/*.sh docker-entrypoint.sh`
 - `release/scripts/release-env.sh --dry-run --yes --image muryginds/dsh --version latest --toolset full --platforms linux/amd64 --username user --token secret` prints `release/env` with the token replaced by `<redacted>`.
 - `DSH_RELEASE_ENV=<file> release/scripts/docker-login.sh --dry-run` prints the `docker login` command without the token.
@@ -51,4 +51,4 @@ Two user paths:
 - `docker buildx imagetools inspect` prints `Platform:` lines only for multi-arch indexes; `manifest_platforms` in `release/scripts/common.sh` reads both shapes (`--raw` for indexes, `--format '{{.Image.OS}}/{{.Image.Architecture}}'` for a single manifest).
 - `require_login` asks the credential helper (`docker-credential-desktop list`) whether the store is empty, so `publish.sh` fails before building when only `credsStore` is set in `~/.docker/config.json`.
 - `NODE_ENV` is deliberately not set in the image (it would make the agent's own `npm install` skip devDependencies).
-- READMEs and env templates are written in Russian; script output is English. Dockerfile defaults pin dsh `0.2.2-rc.5`, pnpm `11.29.0` and a `node:24-bookworm-slim` digest; `deploy/env.example` defaults to the verified immutable image tag `0.2.2-rc.5-r2`. The optional Caddy example (`deploy/examples/`) uses `ports: !reset []`, loopback DSH, TLS + Basic Auth and requires Compose v2.24.4+. Healthcheck uses anonymous `/favicon.svg` with `curl --fail`.
+- READMEs and env templates are written in Russian; script output is English. Dockerfile defaults pin dsh `0.2.2-rc.5`, pnpm `11.29.0` and a `node:24-bookworm-slim` digest; `deploy/env.example` defaults to the verified immutable image tag `0.2.2-rc.5-r2`. The optional Caddy example (`deploy/examples/`) uses `ports: !reset []`, a shared Docker network, DSH bound to its container IP (not loopback), TLS + Basic Auth and requires Compose v2.24.4+. `tests/verify.sh` checks the Compose version before relying on `!reset`. Healthcheck uses anonymous `/favicon.svg` with `curl --fail`.

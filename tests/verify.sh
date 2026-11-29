@@ -123,11 +123,15 @@ assert_contains "${TMP}/up-proxy.out" "pull"
 info "deploy-up dry-run with and without proxy"
 
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+  compose_version="$(docker compose version --short 2>/dev/null || true)"
+  if ! python3 -c 'import sys; v=sys.argv[1].lstrip("v").split("-")[0].split("."); ok=len(v)>=3 and tuple(map(int,v[:3])) >= (2,24,4); sys.exit(0 if ok else 1)' "${compose_version}"; then
+    fail "Docker Compose >= 2.24.4 required for !reset (found: ${compose_version:-unknown})"
+  fi
   docker compose --project-directory "${TMP}/deploy" -f "${TMP}/deploy/docker-compose.yml" config --quiet
   docker compose --project-directory "${TMP}/deploy" \
     -f "${TMP}/deploy/docker-compose.yml" -f "${ROOT}/deploy/examples/docker-compose.proxy.yml" \
     config --format json > "${TMP}/resolved.json"
-  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); s=d["services"]; assert not s["dsh"].get("ports"); assert s["dsh"]["environment"]["DSH_HOST"]=="127.0.0.1"; assert "caddy:2.10.2" in s["proxy"]["image"]' "${TMP}/resolved.json"
+  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); s=d["services"]; assert not s["dsh"].get("ports"); assert "DSH_HOST" not in s["dsh"].get("environment", {}); assert "caddy:2.10.2" in s["proxy"]["image"]' "${TMP}/resolved.json"
   info "docker compose config, base and proxy"
 else
   info "docker compose not available; skipped compose config"

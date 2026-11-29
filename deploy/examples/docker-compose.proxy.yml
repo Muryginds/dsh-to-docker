@@ -1,11 +1,8 @@
 services:
   dsh:
     ports: !reset []
-    environment:
-      DSH_HOST: 127.0.0.1
     networks:
       - dsh-proxy
-      - dsh-egress
   proxy:
     image: caddy:2.10.2@sha256:c3d7ee5d2b11f9dc54f947f68a734c84e9c9666c92c88a7f30b9cba5da182adb
     restart: unless-stopped
@@ -20,15 +17,12 @@ services:
       - caddy-config:/config
     networks:
       - dsh-proxy
-      - dsh-egress
     depends_on:
       dsh:
         condition: service_healthy
 
 networks:
   dsh-proxy:
-    internal: true
-  dsh-egress:
 
 volumes:
   caddy-data:

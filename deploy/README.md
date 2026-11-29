@@ -53,7 +53,7 @@ Node.js на хосте не нужен: runtime находится внутри
 
 ## Reverse proxy
 
-Базовый сценарий уже ограничен loopback на хосте. Для доступа из LAN/интернета используйте опциональный пример с Caddy: TLS, HTTP Basic Auth, сохранение `Host` и WebSocket upgrade. DSH при этом слушает `127.0.0.1:3080` внутри контейнера, а его порт не публикуется на хост.
+Базовый сценарий уже ограничен loopback на хосте. Для доступа из LAN/интернета используйте опциональный пример с Caddy: TLS, HTTP Basic Auth, сохранение `Host` и WebSocket upgrade. DSH слушает IP своего контейнера в общей Docker-сети, а его порт не публикуется на хост; снаружи доступен только Caddy. Не задавайте `DSH_HOST=127.0.0.1` для этого сценария: loopback внутри контейнера `dsh` недоступен из контейнера Caddy.
 
 1. Скопируйте пример в каталог развёртывания:
 
@@ -87,10 +87,13 @@ Node.js на хосте не нужен: runtime находится внутри
 
    ```sh
    cd local/deploy
-   docker compose exec proxy cat /data/caddy/pki/authorities/local/root.crt > dsh-local-ca.crt
+   docker compose -f docker-compose.yml -f ../../deploy/examples/docker-compose.proxy.yml \
+     exec proxy cat /data/caddy/pki/authorities/local/root.crt > dsh-local-ca.crt
    ```
 
    Установите его в доверенные корни на клиенте. Не отключайте проверку сертификата в браузере на недоверенной сети.
+
+Если вызываете `docker compose` вручную для proxy-сценария, указывайте оба файла: `-f docker-compose.yml -f ../../deploy/examples/docker-compose.proxy.yml`. Без override-файла Compose не видит сервис `proxy`.
 
 `--public-url` только рекламирует адрес; допуск даёт `--trusted-host`. Пример использует корневой путь `/`, поэтому не требует переписывания cookie path. Если нужен mount prefix, следуйте [upstream-инструкции](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/public-deployments.md): префикс, cookie path и `Secure` должен обслуживать proxy.
 

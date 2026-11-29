@@ -35,10 +35,15 @@ jobs:
           context: .
           load: true
           push: false
-          tags: dsh-to-docker:ci-${{ matrix.toolset }}
+          tags: |
+            dsh-to-docker:ci-${{ matrix.toolset }}
+            local/dsh-to-docker:ci-${{ matrix.toolset }}
           build-args: |
             TOOLSET=${{ matrix.toolset }}
           cache-from: type=gha,scope=${{ matrix.toolset }}
           cache-to: type=gha,mode=max,scope=${{ matrix.toolset }}
       - name: Runtime smoke test
         run: tests/runtime-smoke.sh dsh-to-docker:ci-${{ matrix.toolset }}
+      - name: Proxy smoke test
+        if: matrix.toolset == 'full'
+        run: tests/proxy-smoke.sh local/dsh-to-docker:ci-full
