@@ -28,6 +28,7 @@ trap cleanup EXIT
 
 fail() {
   printf 'FAIL: %s\n' "$*" >&2
+  docker compose "${COMPOSE_ARGS[@]}" ps -a >&2 || true
   docker compose "${COMPOSE_ARGS[@]}" logs --no-color 2>&1 | sed -E 's/token=[^[:space:]]+/token=<redacted>/g' >&2 || true
   exit 1
 }
@@ -58,7 +59,9 @@ DSH_TLS_ISSUER=internal
 PROXY
 chmod 600 "${DEPLOY_DIR}/proxy.env"
 
-"${ROOT}/deploy/scripts/deploy-up.sh" --dir "${DEPLOY_DIR}" --proxy >/dev/null
+if ! "${ROOT}/deploy/scripts/deploy-up.sh" --dir "${DEPLOY_DIR}" --proxy; then
+  fail "deploy-up --proxy failed"
+fi
 
 https_code() {
   curl --insecure --silent --show-error --output /dev/null --write-out '%{http_code}' \

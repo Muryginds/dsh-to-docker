@@ -103,6 +103,8 @@ for file in .env docker-compose.yml cordis.patch.yml; do
   [ -f "${TMP}/deploy/${file}" ] || fail "missing generated ${file}"
 done
 find "${TMP}/deploy/.env" -perm 600 | grep -q . || fail ".env must be mode 600"
+find "${TMP}/deploy/cordis.patch.yml" -perm 644 | grep -q . || fail "cordis.patch.yml must be mode 644"
+find "${TMP}/deploy/docker-compose.yml" -perm 644 | grep -q . || fail "docker-compose.yml must be mode 644"
 [ -d "${TMP}/workspace" ] || fail "workspace was not created"
 assert_not_contains "${TMP}/deploy/.env" "{{"
 assert_contains "${TMP}/deploy/.env" "DSH_REQUIRE_SANDBOX=1"

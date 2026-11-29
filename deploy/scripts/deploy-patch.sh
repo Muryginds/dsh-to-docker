@@ -85,4 +85,4 @@ content="${content//\{\{MODEL_NAME\}\}/${MODEL_NAME}}"
 content="${content//\{\{CONTEXT_WINDOW\}\}/${CONTEXT_WINDOW}}"
 content="${content//\{\{MAX_TOKENS\}\}/${MAX_TOKENS}}"
 
-write_file "${DEPLOY_DIR}/cordis.patch.yml" "${content}"
+write_file "${DEPLOY_DIR}/cordis.patch.yml" "${content}" 644

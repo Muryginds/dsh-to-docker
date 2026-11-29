@@ -53,4 +53,4 @@ done
 
 load_env
 content="$(render docker-compose.yml)"
-write_file "${DEPLOY_DIR}/docker-compose.yml" "${content}"
+write_file "${DEPLOY_DIR}/docker-compose.yml" "${content}" 644
