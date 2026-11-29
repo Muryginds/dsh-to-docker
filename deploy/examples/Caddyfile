@@ -1,0 +1,11 @@
+{$DSH_PUBLIC_DOMAIN} {
+	tls {$DSH_TLS_ISSUER:internal}
+
+	basic_auth {
+		{env.DSH_PROXY_AUTH_USER} {env.DSH_PROXY_AUTH_HASH}
+	}
+
+	reverse_proxy dsh:3080 {
+		header_up Host {host}
+	}
+}

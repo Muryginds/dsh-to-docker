@@ -57,16 +57,7 @@ load_env
 require_value LLM_PROVIDER_BASE_URL "set LLM_PROVIDER_BASE_URL in ${ENV_FILE}"
 require_value MODEL_ID "set MODEL_ID in ${ENV_FILE}"
 
-LLM_PROVIDER_BASE_URL="${LLM_PROVIDER_BASE_URL%/}"
-case "${LLM_PROVIDER_BASE_URL}" in
-  http://*|https://*) ;;
-  *) die "LLM_PROVIDER_BASE_URL must start with http:// or https://, got '${LLM_PROVIDER_BASE_URL}'" ;;
-esac
-case "${LLM_PROVIDER_BASE_URL}" in
-  *[[:space:]]*|*\'*|*\"*|*'#'*|*'?'*)
-    die "LLM_PROVIDER_BASE_URL must not contain spaces, quotes, '#' or '?'"
-    ;;
-esac
+LLM_PROVIDER_BASE_URL="$(normalize_provider_url "${LLM_PROVIDER_BASE_URL}")"
 
 MODEL_NAME="${MODEL_NAME:-${MODEL_ID}}"
 CONTEXT_WINDOW="${CONTEXT_WINDOW:-128000}"

@@ -77,8 +77,13 @@ for var in LLM_PROVIDER_BASE_URL LLM_PROVIDER_API_KEY MODEL_ID DSH_WORKSPACE; do
   require_value "${var}" "set ${var} in ${ENV_FILE}"
 done
 
+case "${DSH_WORKSPACE}" in
+  /*) ;;
+  *) die "DSH_WORKSPACE must be an absolute host path, got '${DSH_WORKSPACE}'" ;;
+esac
+
 if [ "${DRY_RUN}" != "1" ]; then
-  mkdir -p "${DEPLOY_DIR}"
+  mkdir -p "${DEPLOY_DIR}" "${DSH_WORKSPACE}"
 fi
 
 if [ -e "${DEPLOY_DIR}/cordis.patch.yml" ] && [ "${FORCE}" != "1" ]; then
@@ -103,7 +108,6 @@ if [ "${DRY_RUN}" != "1" ]; then
   info ""
   info "ready: ${DEPLOY_DIR}"
   info "next:"
-  info "  cd ${DEPLOY_DIR}"
-  info "  docker compose up -d"
-  info "  docker compose logs -f dsh"
+  info "  deploy/scripts/deploy-up.sh --dir ${DEPLOY_DIR}"
+  info "  cd ${DEPLOY_DIR} && docker compose logs -f dsh"
 fi
