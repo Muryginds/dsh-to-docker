@@ -81,6 +81,12 @@ if [ "${DRY_RUN}" != "1" ]; then
   mkdir -p "${DEPLOY_DIR}"
 fi
 
+if [ -e "${DEPLOY_DIR}/cordis.patch.yml" ] && [ "${FORCE}" != "1" ]; then
+  if grep -q 'ORG_PROXY\|org-proxy\|!!js' "${DEPLOY_DIR}/cordis.patch.yml"; then
+    warn "existing cordis.patch.yml uses the old provider names; pass --force to regenerate it"
+  fi
+fi
+
 PART_ARGS=()
 if [ "${FORCE}" = "1" ]; then
   PART_ARGS+=(--force)
