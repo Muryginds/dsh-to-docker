@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(dirname "${SCRIPT_DIR}")"
-TEMPLATE_DIR="${ROOT_DIR}/templates"
-DEPLOY_DIR="${DEPLOY_DIR:-${ROOT_DIR}/deploy}"
+SCENARIO_DIR="$(dirname "${SCRIPT_DIR}")"
+REPO_ROOT="$(dirname "${SCENARIO_DIR}")"
+TEMPLATE_DIR="${SCENARIO_DIR}/templates"
+DEPLOY_DIR="${DEPLOY_DIR:-${REPO_ROOT}/local/deploy}"
+ENV_FILE="${DSH_DEPLOY_ENV:-${SCENARIO_DIR}/env}"
 FORCE="${FORCE:-0}"
 DRY_RUN="${DRY_RUN:-0}"
 ASSUME_YES="${ASSUME_YES:-0}"
@@ -63,6 +65,11 @@ check_plain() {
 require_value() {
   local var="$1" hint="$2"
   [ -n "${!var:-}" ] || die "${var} is empty${hint:+; ${hint}}"
+}
+
+load_env() {
+  [ -f "${ENV_FILE}" ] || die "env file not found: ${ENV_FILE}; run deploy/scripts/deploy-init.sh"
+  . "${ENV_FILE}"
 }
 
 write_file() {

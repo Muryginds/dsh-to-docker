@@ -2,17 +2,17 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(dirname "${SCRIPT_DIR}")"
-BUILD_ENV="${DSH_BUILD_ENV:-${ROOT_DIR}/build.env}"
+SCENARIO_DIR="$(dirname "${SCRIPT_DIR}")"
+RELEASE_ENV="${DSH_RELEASE_ENV:-${SCENARIO_DIR}/env}"
 DRY_RUN=0
 
 usage() {
   cat <<'EOF'
-Usage: scripts/docker-login.sh [--dry-run]
+Usage: release/scripts/docker-login.sh [--dry-run]
 
-Log in to Docker Hub with DOCKERHUB_USERNAME and DOCKERHUB_TOKEN from build.env
-(created by scripts/build-env.sh). The token is passed on stdin, never on the
-command line. If the token is empty, docker login asks for the password.
+Log in to Docker Hub with DOCKERHUB_USERNAME and DOCKERHUB_TOKEN from release/env
+(created by release/scripts/release-env.sh). The token is passed on stdin, never
+on the command line. If the token is empty, docker login asks for the password.
 EOF
 }
 
@@ -33,8 +33,8 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-if [ -f "${BUILD_ENV}" ]; then
-  . "${BUILD_ENV}"
+if [ -f "${RELEASE_ENV}" ]; then
+  . "${RELEASE_ENV}"
 fi
 
 USERNAME="${DOCKERHUB_USERNAME:-}"
@@ -57,7 +57,7 @@ if [ -z "${TOKEN}" ]; then
 fi
 
 if [ "${DRY_RUN}" = "1" ]; then
-  printf 'docker login -u %q --password-stdin  # token from build.env\n' "${USERNAME}"
+  printf 'docker login -u %q --password-stdin  # token from release/env\n' "${USERNAME}"
   exit 0
 fi
 

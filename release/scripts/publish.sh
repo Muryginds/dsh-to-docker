@@ -9,7 +9,7 @@ SMOKE_PULL=1
 
 usage() {
   cat <<'EOF'
-Usage: scripts/publish.sh [options]
+Usage: release/scripts/publish.sh [options]
 
 Build the dsh image and push it to a registry. Every publish creates a new
 immutable tag <version>[-<toolset>]-r<N> and moves the aliases to it:
@@ -39,13 +39,14 @@ Options:
   --dry-run                     print the docker commands without running them
   -h, --help
 
-Options may also come from build.env (created by scripts/build-env.sh) and
-from the environment: DSH_VERSION, DSH_TOOLSET, DSH_PLATFORMS, DSH_IMAGE,
+Options may also come from release/env (created by release/scripts/release-env.sh)
+and from the environment: DSH_VERSION, DSH_TOOLSET, DSH_PLATFORMS, DSH_IMAGE,
 DSH_REVISION, DSH_EXTRA_APT_PACKAGES, DSH_NODE_IMAGE, DSH_NPM_REGISTRY.
-Requires 'docker login' for the target registry; scripts/docker-login.sh reads
-build.env and performs it. On a terminal and without --yes the script asks for
-release, toolset, platforms, extra packages, image name and revision. The image
-label org.opencontainers.image.revision carries the git commit it was built from.
+Requires 'docker login' for the target registry; release/scripts/docker-login.sh
+reads release/env and performs it. On a terminal and without --yes the script asks
+for release, toolset, platforms, extra packages, image name and revision. The
+image label org.opencontainers.image.revision carries the git commit it was built
+from.
 EOF
 }
 

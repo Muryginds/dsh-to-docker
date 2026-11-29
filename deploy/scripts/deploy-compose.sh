@@ -5,11 +5,11 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: scripts/deploy-compose.sh [--dir <path>] [--force] [--dry-run]
+Usage: deploy/scripts/deploy-compose.sh [--dir <path>] [--env <file>] [--force] [--dry-run]
 
-Write <dir>/docker-compose.yml from templates/docker-compose.yml. The compose
-file reads the image, tag, port and workspace from <dir>/.env. Normally called
-by scripts/deploy-init.sh.
+Write <dir>/docker-compose.yml from deploy/templates/docker-compose.yml. The
+compose file reads the image, tag, port and workspace from <dir>/.env. Normally
+called by deploy/scripts/deploy-init.sh.
 EOF
 }
 
@@ -22,6 +22,15 @@ while [ "$#" -gt 0 ]; do
       ;;
     --dir=*)
       DEPLOY_DIR="${1#*=}"
+      shift
+      ;;
+    --env)
+      [ "$#" -ge 2 ] || die "--env requires a value"
+      ENV_FILE="$2"
+      shift 2
+      ;;
+    --env=*)
+      ENV_FILE="${1#*=}"
       shift
       ;;
     --force)
@@ -42,5 +51,6 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
+load_env
 content="$(render docker-compose.yml)"
 write_file "${DEPLOY_DIR}/docker-compose.yml" "${content}"

@@ -1,6 +1,4 @@
-/deploy/
-/build.env
-/.env
-/workspace/
-/cordis.patch.yml
+/local/
+/release/env
+/deploy/env
 .DS_Store

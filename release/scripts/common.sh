@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(dirname "${SCRIPT_DIR}")"
+SCENARIO_DIR="$(dirname "${SCRIPT_DIR}")"
+REPO_ROOT="$(dirname "${SCENARIO_DIR}")"
 
-BUILD_ENV_FILE="${DSH_BUILD_ENV:-${ROOT_DIR}/build.env}"
-if [ -f "${BUILD_ENV_FILE}" ]; then
-  . "${BUILD_ENV_FILE}"
+RELEASE_ENV_FILE="${DSH_RELEASE_ENV:-${SCENARIO_DIR}/env}"
+if [ -f "${RELEASE_ENV_FILE}" ]; then
+  . "${RELEASE_ENV_FILE}"
 fi
 
 IMAGE="${DSH_IMAGE:-}"
@@ -291,14 +292,14 @@ compute_publish_tags() {
 
 resolve_vcs_ref() {
   VCS_REF="unknown"
-  if ! git -C "${ROOT_DIR}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    warn "${ROOT_DIR} is not a git work tree; the image revision label will be 'unknown'"
+  if ! git -C "${REPO_ROOT}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    warn "${REPO_ROOT} is not a git work tree; the image revision label will be 'unknown'"
     return 0
   fi
-  VCS_REF="$(git -C "${ROOT_DIR}" rev-parse HEAD 2>/dev/null || printf 'unknown')"
-  if [ -n "$(git -C "${ROOT_DIR}" status --porcelain 2>/dev/null)" ]; then
+  VCS_REF="$(git -C "${REPO_ROOT}" rev-parse HEAD 2>/dev/null || printf 'unknown')"
+  if [ -n "$(git -C "${REPO_ROOT}" status --porcelain 2>/dev/null)" ]; then
     if [ "${ALLOW_DIRTY}" != "1" ] && [ "${DRY_RUN}" != "1" ]; then
-      die "the git working tree in ${ROOT_DIR} has uncommitted changes; commit them first or pass --allow-dirty"
+      die "the git working tree in ${REPO_ROOT} has uncommitted changes; commit them first or pass --allow-dirty"
     fi
     VCS_REF="${VCS_REF}-dirty"
     warn "building from an uncommitted working tree (${VCS_REF})"
@@ -421,7 +422,7 @@ build_cmd() {
   for tag in "$@"; do
     BUILD_CMD+=(-t "${tag}")
   done
-  BUILD_CMD+=("${OUTPUT_MODE}" "${ROOT_DIR}")
+  BUILD_CMD+=("${OUTPUT_MODE}" "${REPO_ROOT}")
 }
 
 run() {

@@ -9,7 +9,7 @@ SMOKE_PULL=0
 
 usage() {
   cat <<'EOF'
-Usage: scripts/build.sh [options]
+Usage: release/scripts/build.sh [options]
 
 Build the dsh image locally (buildx --load, one platform). Nothing is pushed;
 use scripts/publish.sh for a multi-platform release.
@@ -31,8 +31,8 @@ Options:
   --dry-run                     print the docker commands without running them
   -h, --help
 
-Options may also come from build.env (created by scripts/build-env.sh) and
-from the environment: DSH_VERSION, DSH_TOOLSET, DSH_PLATFORMS, DSH_IMAGE,
+Options may also come from release/env (created by release/scripts/release-env.sh)
+and from the environment: DSH_VERSION, DSH_TOOLSET, DSH_PLATFORMS, DSH_IMAGE,
 DSH_EXTRA_APT_PACKAGES, DSH_NODE_IMAGE, DSH_NPM_REGISTRY. On a terminal and
 without --yes the script asks for release, toolset, platforms and extra packages.
 EOF

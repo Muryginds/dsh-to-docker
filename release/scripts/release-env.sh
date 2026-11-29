@@ -2,18 +2,15 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(dirname "${SCRIPT_DIR}")"
-TEMPLATE="${ROOT_DIR}/templates/build.env.example"
-OUTPUT="${ROOT_DIR}/build.env"
+SCENARIO_DIR="$(dirname "${SCRIPT_DIR}")"
+TEMPLATE="${SCENARIO_DIR}/env.example"
+OUTPUT="${SCENARIO_DIR}/env"
 IMAGE="${DSH_IMAGE:-muryginds/dsh}"
 VERSION="${DSH_VERSION:-latest}"
+REVISION="${DSH_REVISION:-}"
 TOOLSET="${DSH_TOOLSET:-full}"
 PLATFORMS="${DSH_PLATFORMS:-linux/amd64}"
-REVISION="${DSH_REVISION:-}"
 EXTRA_APT_PACKAGES="${DSH_EXTRA_APT_PACKAGES:-}"
-NODE_IMAGE="${DSH_NODE_IMAGE:-node:24-bookworm-slim}"
-NPM_REGISTRY="${DSH_NPM_REGISTRY:-https://registry.npmjs.org/}"
-BUILDER="${DSH_BUILDER:-dsh-builder}"
 USERNAME="${DOCKERHUB_USERNAME:-}"
 TOKEN="${DOCKERHUB_TOKEN:-}"
 FORCE=0
@@ -22,32 +19,31 @@ DRY_RUN=0
 
 usage() {
   cat <<'EOF'
-Usage: scripts/build-env.sh [options]
+Usage: release/scripts/release-env.sh [options]
 
-Create build.env for scripts/build.sh, scripts/publish.sh and
-scripts/docker-login.sh: image name, dsh release, toolset, platforms and
-Docker Hub credentials.
+Create release/env for release/scripts/build.sh, release/scripts/publish.sh and
+release/scripts/docker-login.sh: image name, dsh release, revision, toolset,
+platforms and Docker Hub credentials.
 
 Options:
   --image <namespace/name>      default: muryginds/dsh
   --version <version|dist-tag>  default: latest
+  --revision <n>                default: empty (next free on publish)
   --toolset <full|minimal>      default: full
   --platforms <list>            default: linux/amd64
-  --revision <n>                default: empty (next free on publish)
   --extra-packages <list>       space-separated apt packages
-  --node-image <image>          default: node:24-bookworm-slim
-  --npm-registry <url>          default: https://registry.npmjs.org/
-  --builder <name>              default: dsh-builder
   --username <user>             Docker Hub username
   --token <token>               Docker Hub access token (prefer the prompt)
-  --output <file>               default: build.env
+  --output <file>               default: release/env
   --force                       overwrite an existing file
   --yes, -y                     do not ask
   --dry-run                     print the file with the token hidden
   -h, --help
 
-The file is written with mode 600 and is gitignored. scripts/docker-login.sh
-reads it and runs docker login with the token.
+The file is written with mode 600 and is gitignored. release/scripts/docker-login.sh
+reads it and runs docker login with the token. Base image, npm registry and
+buildx builder are not part of this file; use the build.sh/publish.sh flags
+--node-image, --npm-registry and --builder when needed.
 EOF
 }
 
@@ -109,7 +105,7 @@ while [ "$#" -gt 0 ]; do
       ;;
   esac
   case "${opt}" in
-    --image|--version|--toolset|--platforms|--revision|--extra-packages|--node-image|--npm-registry|--builder|--username|--token|--output)
+    --image|--version|--revision|--toolset|--platforms|--extra-packages|--username|--token|--output)
       if [ -z "${val}" ]; then
         [ "$#" -ge 2 ] || die "${opt} requires a value (see --help)"
         val="$2"
@@ -142,13 +138,10 @@ while [ "$#" -gt 0 ]; do
   case "${opt}" in
     --image) IMAGE="${val}" ;;
     --version) VERSION="${val}" ;;
+    --revision) REVISION="${val}" ;;
     --toolset) TOOLSET="${val}" ;;
     --platforms) PLATFORMS="${val}" ;;
-    --revision) REVISION="${val}" ;;
     --extra-packages) EXTRA_APT_PACKAGES="${val}" ;;
-    --node-image) NODE_IMAGE="${val}" ;;
-    --npm-registry) NPM_REGISTRY="${val}" ;;
-    --builder) BUILDER="${val}" ;;
     --username) USERNAME="${val}" ;;
     --token) TOKEN="${val}" ;;
     --output) OUTPUT="${val}" ;;
@@ -182,16 +175,16 @@ fi
 
 ask IMAGE "image (namespace/name)" "muryginds/dsh"
 ask VERSION "dsh release (dist-tag or exact version)" "latest"
+ask REVISION "image revision (r<N>, empty = next free)" ""
 ask TOOLSET "toolset: full or minimal" "full"
 ask PLATFORMS "platforms (comma-separated)" "linux/amd64"
-ask REVISION "image revision (r<N>, empty = next free)" ""
 ask EXTRA_APT_PACKAGES "extra apt packages (space-separated, empty = none)" ""
 ask USERNAME "Docker Hub username" ""
 if [ -z "${TOKEN}" ] && is_interactive && [ "${ASSUME_YES}" != "1" ]; then
   TOKEN="$(read_secret "Docker Hub access token (input hidden, empty = docker login later): ")"
 fi
 if [ -z "${USERNAME}" ]; then
-  warn "Docker Hub username is empty; scripts/docker-login.sh will ask for it"
+  warn "Docker Hub username is empty; release/scripts/docker-login.sh will ask for it"
 fi
 
 case "${TOOLSET}" in
@@ -200,8 +193,8 @@ case "${TOOLSET}" in
 esac
 
 if is_interactive && [ "${ASSUME_YES}" != "1" ]; then
-  printf 'Write %s\n  image=%s version=%s toolset=%s platforms=%s\n' \
-    "${OUTPUT}" "${IMAGE}" "${VERSION}" "${TOOLSET}" "${PLATFORMS}"
+  printf 'Write %s\n  image=%s version=%s revision=%s toolset=%s platforms=%s\n' \
+    "${OUTPUT}" "${IMAGE}" "${VERSION}" "${REVISION:-next}" "${TOOLSET}" "${PLATFORMS}"
   read -r -p "Continue? [y/N]: " answer || true
   case "${answer}" in
     [Yy]*) ;;
@@ -213,18 +206,26 @@ if [ -e "${OUTPUT}" ] && [ "${FORCE}" != "1" ] && [ "${DRY_RUN}" != "1" ]; then
   die "${OUTPUT} already exists; pass --force to overwrite"
 fi
 
+set_line() {
+  local key="$1" value="$2" line out=""
+  while IFS= read -r line; do
+    case "${line}" in
+      "${key}="*) line="${key}=$(sq "${value}")" ;;
+    esac
+    out+="${line}"$'\n'
+  done <<< "${content}"
+  content="${out%$'\n'}"
+}
+
 content="$(cat "${TEMPLATE}")"
-content="${content//\{\{DSH_IMAGE\}\}/$(sq "${IMAGE}")}"
-content="${content//\{\{DSH_VERSION\}\}/$(sq "${VERSION}")}"
-content="${content//\{\{DSH_TOOLSET\}\}/$(sq "${TOOLSET}")}"
-content="${content//\{\{DSH_PLATFORMS\}\}/$(sq "${PLATFORMS}")}"
-content="${content//\{\{DSH_REVISION\}\}/$(sq "${REVISION}")}"
-content="${content//\{\{DSH_EXTRA_APT_PACKAGES\}\}/$(sq "${EXTRA_APT_PACKAGES}")}"
-content="${content//\{\{DSH_NODE_IMAGE\}\}/$(sq "${NODE_IMAGE}")}"
-content="${content//\{\{DSH_NPM_REGISTRY\}\}/$(sq "${NPM_REGISTRY}")}"
-content="${content//\{\{DSH_BUILDER\}\}/$(sq "${BUILDER}")}"
-content="${content//\{\{DOCKERHUB_USERNAME\}\}/$(sq "${USERNAME}")}"
-content="${content//\{\{DOCKERHUB_TOKEN\}\}/$(sq "${TOKEN}")}"
+set_line DOCKERHUB_USERNAME "${USERNAME}"
+set_line DOCKERHUB_TOKEN "${TOKEN}"
+set_line DSH_IMAGE "${IMAGE}"
+set_line DSH_VERSION "${VERSION}"
+set_line DSH_REVISION "${REVISION}"
+set_line DSH_TOOLSET "${TOOLSET}"
+set_line DSH_PLATFORMS "${PLATFORMS}"
+set_line DSH_EXTRA_APT_PACKAGES "${EXTRA_APT_PACKAGES}"
 
 if [ "${DRY_RUN}" = "1" ]; then
   if [ -n "${TOKEN}" ]; then
@@ -239,4 +240,4 @@ mkdir -p "$(dirname "${OUTPUT}")"
 printf '%s\n' "${content}" > "${OUTPUT}"
 chmod 600 "${OUTPUT}"
 info "written: ${OUTPUT}"
-info "next: scripts/docker-login.sh && scripts/build.sh"
+info "next: release/scripts/docker-login.sh && release/scripts/build.sh"

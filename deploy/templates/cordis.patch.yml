@@ -1,12 +1,11 @@
 - id: llm-pi-ai
   config:
     providers:
-      org-proxy:
-        displayName: Org Proxy
-        apiKeyEnv: ORG_PROXY_API_KEY
+      llm-provider:
+        displayName: LLM Provider
+        apiKeyEnv: LLM_PROVIDER_API_KEY
         api: openai-completions
-        # baseURL — обычное строковое поле, поэтому значение читаем из env.
-        baseURL: !!js process.env.ORG_PROXY_BASE_URL
+        baseURL: '{{LLM_PROVIDER_BASE_URL}}'
         compat:
           supportsDeveloperRole: false
           maxTokensField: max_tokens

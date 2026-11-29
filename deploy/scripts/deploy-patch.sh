@@ -5,11 +5,12 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: scripts/deploy-patch.sh [--dir <path>] [--force] [--dry-run]
+Usage: deploy/scripts/deploy-patch.sh [--dir <path>] [--env <file>] [--force] [--dry-run]
 
-Write <dir>/cordis.patch.yml from templates/cordis.patch.yml. Values come from
-the environment: MODEL_ID, MODEL_NAME, CONTEXT_WINDOW, MAX_TOKENS. Normally
-called by scripts/deploy-init.sh.
+Write <dir>/cordis.patch.yml from deploy/templates/cordis.patch.yml. Values come
+from the env file (default deploy/env): LLM_PROVIDER_BASE_URL, MODEL_ID,
+MODEL_NAME, CONTEXT_WINDOW, MAX_TOKENS. Normally called by
+deploy/scripts/deploy-init.sh.
 EOF
 }
 
@@ -22,6 +23,15 @@ while [ "$#" -gt 0 ]; do
       ;;
     --dir=*)
       DEPLOY_DIR="${1#*=}"
+      shift
+      ;;
+    --env)
+      [ "$#" -ge 2 ] || die "--env requires a value"
+      ENV_FILE="$2"
+      shift 2
+      ;;
+    --env=*)
+      ENV_FILE="${1#*=}"
       shift
       ;;
     --force)
@@ -42,8 +52,23 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-require_value MODEL_ID "set MODEL_ID or run scripts/deploy-init.sh"
-require_value MODEL_NAME "set MODEL_NAME or run scripts/deploy-init.sh"
+load_env
+
+require_value LLM_PROVIDER_BASE_URL "set LLM_PROVIDER_BASE_URL in ${ENV_FILE}"
+require_value MODEL_ID "set MODEL_ID in ${ENV_FILE}"
+
+LLM_PROVIDER_BASE_URL="${LLM_PROVIDER_BASE_URL%/}"
+case "${LLM_PROVIDER_BASE_URL}" in
+  http://*|https://*) ;;
+  *) die "LLM_PROVIDER_BASE_URL must start with http:// or https://, got '${LLM_PROVIDER_BASE_URL}'" ;;
+esac
+case "${LLM_PROVIDER_BASE_URL}" in
+  *[[:space:]]*|*\'*|*\"*|*'#'*|*'?'*)
+    die "LLM_PROVIDER_BASE_URL must not contain spaces, quotes, '#' or '?'"
+    ;;
+esac
+
+MODEL_NAME="${MODEL_NAME:-${MODEL_ID}}"
 CONTEXT_WINDOW="${CONTEXT_WINDOW:-128000}"
 MAX_TOKENS="${MAX_TOKENS:-8192}"
 
@@ -63,6 +88,7 @@ if [ "${MAX_TOKENS}" -ge "${CONTEXT_WINDOW}" ]; then
 fi
 
 content="$(render cordis.patch.yml)"
+content="${content//\{\{LLM_PROVIDER_BASE_URL\}\}/${LLM_PROVIDER_BASE_URL}}"
 content="${content//\{\{MODEL_ID\}\}/${MODEL_ID}}"
 content="${content//\{\{MODEL_NAME\}\}/${MODEL_NAME}}"
 content="${content//\{\{CONTEXT_WINDOW\}\}/${CONTEXT_WINDOW}}"
