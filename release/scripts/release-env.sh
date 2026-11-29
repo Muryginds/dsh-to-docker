@@ -229,7 +229,7 @@ set_line DSH_EXTRA_APT_PACKAGES "${EXTRA_APT_PACKAGES}"
 
 if [ "${DRY_RUN}" = "1" ]; then
   if [ -n "${TOKEN}" ]; then
-    content="${content//$(sq "${TOKEN}")/$(sq "<redacted>")}"
+    set_line DOCKERHUB_TOKEN "<redacted>"
   fi
   printf '%s\n' "${content}"
   exit 0
