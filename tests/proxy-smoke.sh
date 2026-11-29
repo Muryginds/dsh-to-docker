@@ -84,7 +84,7 @@ URL="$(docker compose "${COMPOSE_ARGS[@]}" logs --no-color dsh 2>&1 | sed -nE 's
 [ "$(https_code --cookie-jar "${JAR}" --location --user smoke:hiccup "${URL}")" = "200" ] || fail "token exchange through proxy failed"
 [ "$(https_code --cookie "${JAR}" --user smoke:hiccup https://dsh.localtest/)" = "200" ] || fail "session cookie through proxy failed"
 
-published="$(docker compose "${COMPOSE_ARGS[@]}" port dsh 3080 2>/dev/null || true)"
+published="$(docker port dsh)"
 [ -z "${published}" ] || fail "dsh port must not be published to the host"
 
 printf 'ok: proxy smoke passed for %s (Caddy -> dsh, TLS, Basic Auth, token, cookie, no dsh host port)\n' "${IMAGE}"
