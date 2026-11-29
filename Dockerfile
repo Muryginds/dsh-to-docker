@@ -1,15 +1,16 @@
-ARG NODE_IMAGE=node:24-bookworm-slim
+ARG NODE_IMAGE=node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
 
 FROM ${NODE_IMAGE} AS deps
-ARG DSH_VERSION=latest
-ARG PNPM_VERSION=11
+ARG DSH_VERSION=0.2.2-rc.5
+ARG PNPM_VERSION=11.29.0
 ARG NPM_REGISTRY=https://registry.npmjs.org/
 RUN npm install --global --no-audit --no-fund --registry="${NPM_REGISTRY}" \
         "@deepseek-ai/dsh@${DSH_VERSION}" "pnpm@${PNPM_VERSION}" \
  && npm cache clean --force
 
 FROM ${NODE_IMAGE}
-ARG DSH_VERSION=latest
+ARG NODE_IMAGE
+ARG DSH_VERSION=0.2.2-rc.5
 ARG TOOLSET=full
 ARG EXTRA_APT_PACKAGES=
 ARG VCS_REF=unknown
@@ -19,7 +20,8 @@ LABEL org.opencontainers.image.title="dsh" \
       org.opencontainers.image.revision="${VCS_REF}" \
       org.opencontainers.image.source="https://github.com/Muryginds/dsh-to-docker" \
       org.opencontainers.image.url="https://deepseek.com/harness" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.base.name="${NODE_IMAGE}"
 ENV DSH_HOME=/data/.dsh \
     DSH_AGENTS_HOME=/data/.agents \
     DSH_PORT=3080 \

@@ -60,7 +60,7 @@ main() {
   run "${BUILD_CMD[@]}"
   smoke_test
   info "done: ${IMAGE_TAGS[0]}"
-  info "try:   docker run --rm --name dsh -p 3080:3080 -v dsh-data:/data ${IMAGE_TAGS[0]}"
+  info "try:   docker run --rm --name dsh -p 127.0.0.1:3080:3080 -v dsh-data:/data ${IMAGE_TAGS[0]}"
 }
 
 main "$@"

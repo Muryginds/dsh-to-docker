@@ -251,7 +251,7 @@ prompt_extra_packages() {
 
 normalize_platforms() {
   local out="" p
-  for p in $(printf '%s' "${PLATFORMS}" | tr ',' ' ' | tr 'A-Z' 'a-z'); do
+  for p in $(printf '%s' "${PLATFORMS}" | tr ',' ' ' | LC_ALL=C tr '[:upper:]' '[:lower:]'); do
     out="${out:+${out},}${p}"
   done
   PLATFORMS="${out}"
@@ -311,9 +311,9 @@ registry_tag_state() {
   if docker buildx imagetools inspect "$1" >/dev/null 2>&1; then
     return 0
   fi
-  out="$(docker buildx imagetools inspect "$1" 2>&1 | tr 'A-Z' 'a-z' || true)"
+  out="$(docker buildx imagetools inspect "$1" 2>&1 | LC_ALL=C tr '[:upper:]' '[:lower:]' || true)"
   case "${out}" in
-    *"not found"*|*"manifest unknown"*|*"no such manifest"*|*"name_unknown"*|*"was not found"*) return 1 ;;
+    *"not found"*|*"manifest unknown"*|*"no such manifest"*|*"name_unknown"*) return 1 ;;
   esac
   printf '%s\n' "${out}" >&2
   return 2
@@ -336,7 +336,8 @@ next_free_revision() {
 }
 
 resolve_revision() {
-  local base="${VERSION}$(tag_suffix)" suggested state=0
+  local base suggested state=0
+  base="${VERSION}$(tag_suffix)"
   if [ -z "${REVISION}" ] && [ "${DRY_RUN}" = "1" ]; then
     REVISION="N"
     return 0
@@ -450,7 +451,7 @@ smoke_test() {
     return 0
   fi
   if [ "${DRY_RUN}" = "1" ]; then
-    run run --rm "${ref}" dsh --version
+    run run --rm "${ref}" --version
     return 0
   fi
   native="$(native_platform)" || native=""
@@ -465,13 +466,13 @@ smoke_test() {
   if [ "${SMOKE_PULL}" = "1" ]; then
     run pull --platform "${platform}" "${ref}" || die "cannot pull ${ref}"
   fi
-  if ! out="$(docker run --rm --platform "${platform}" "${ref}" dsh --version 2>&1)"; then
+  if ! out="$(docker run --rm --platform "${platform}" "${ref}" --version 2>&1)"; then
     if [ -n "${native}" ] && [ "${platform}" = "${native}" ]; then
       printf '%s\n' "${out}" >&2
       die "smoke test failed: 'dsh --version' returned an error"
     fi
     printf '%s\n' "${out}" >&2 | tail -3
-    warn "cannot run ${platform} on this machine; check it with: docker run --rm --platform ${platform} ${ref} dsh --version"
+    warn "cannot run ${platform} on this machine; check it with: docker run --rm --platform ${platform} ${ref} --version"
     return 0
   fi
   info "dsh --version (${platform}): ${out}"
