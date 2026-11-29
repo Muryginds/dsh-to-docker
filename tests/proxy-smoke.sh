@@ -3,7 +3,7 @@ set -euo pipefail
 
 IMAGE="${1:-}"
 if [ -z "${IMAGE}" ]; then
-  printf 'usage: tests/proxy-smoke.sh <image>\n' >&2
+  printf 'usage: tests/proxy-smoke.sh <image> (requires Docker Compose >= 2.24.4)\n' >&2
   exit 1
 fi
 case "${IMAGE}" in
@@ -12,6 +12,12 @@ case "${IMAGE}" in
 esac
 command -v docker >/dev/null 2>&1 || { printf 'docker is required\n' >&2; exit 1; }
 docker compose version >/dev/null 2>&1 || { printf 'docker compose v2 is required\n' >&2; exit 1; }
+command -v python3 >/dev/null 2>&1 || { printf 'python3 is required to check the Docker Compose version\n' >&2; exit 1; }
+compose_version="$(docker compose version --short 2>/dev/null || true)"
+if ! python3 -c 'import sys; v=sys.argv[1].lstrip("v").split("-")[0].split("."); ok=len(v)>=3 and tuple(map(int,v[:3])) >= (2,24,4); sys.exit(0 if ok else 1)' "${compose_version}" 2>/dev/null; then
+  printf 'Docker Compose >= 2.24.4 required for !reset (found: %s)\n' "${compose_version:-unknown}" >&2
+  exit 1
+fi
 command -v curl >/dev/null 2>&1 || { printf 'curl is required\n' >&2; exit 1; }
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

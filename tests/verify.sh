@@ -124,6 +124,26 @@ assert_contains "${TMP}/up-proxy.out" "docker-compose.proxy.yml"
 assert_contains "${TMP}/up-proxy.out" "pull"
 info "deploy-up dry-run with and without proxy"
 
+mkdir -p "${TMP}/compose-bin" "${TMP}/proxy-tmp"
+cat > "${TMP}/compose-bin/docker" <<'MOCK'
+#!/usr/bin/env bash
+case "$*" in
+  "compose version") printf 'Docker Compose version %s\n' "${MOCK_COMPOSE_VERSION}" ;;
+  "compose version --short") printf '%s\n' "${MOCK_COMPOSE_VERSION}" ;;
+  *) printf 'unexpected docker call: %s\n' "$*" >&2; exit 1 ;;
+esac
+MOCK
+chmod +x "${TMP}/compose-bin/docker"
+expect_failure "usage:.*Docker Compose >= 2.24.4" "${ROOT}/tests/proxy-smoke.sh"
+for compose_version in 2.17.3 v2.24.3 unknown ""; do
+  expect_failure "Docker Compose >= 2.24.4 required for !reset" \
+    env PATH="${TMP}/compose-bin:$PATH" MOCK_COMPOSE_VERSION="${compose_version}" \
+    TMPDIR="${TMP}/proxy-tmp" "${ROOT}/tests/proxy-smoke.sh" test/dsh:latest
+  assert_not_contains "${TMP}/failure.log" "dsh port must not be published"
+  [ -z "$(find "${TMP}/proxy-tmp" -mindepth 1 -print -quit)" ] || fail "proxy smoke created files before rejecting Compose"
+done
+info "proxy smoke rejects unsupported Compose before deployment"
+
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
   compose_version="$(docker compose version --short 2>/dev/null || true)"
   if ! python3 -c 'import sys; v=sys.argv[1].lstrip("v").split("-")[0].split("."); ok=len(v)>=3 and tuple(map(int,v[:3])) >= (2,24,4); sys.exit(0 if ok else 1)' "${compose_version}"; then
