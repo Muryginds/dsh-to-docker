@@ -5,10 +5,11 @@ set -euo pipefail
 
 PULL=0
 WAIT_TIMEOUT=120
+PROJECT_NAME=""
 
 usage() {
   cat <<'HELP'
-Usage: deploy/scripts/deploy-up.sh [--dir <path>] [--pull] [--dry-run]
+Usage: deploy/scripts/deploy-up.sh [--dir <path>] [--project-name <name>] [--pull] [--dry-run]
 
 Validate a generated local-only deployment and start it with docker compose up
 --detach --wait. Run deploy/scripts/deploy-init.sh first. The host port is
@@ -16,6 +17,7 @@ published only on 127.0.0.1.
 
 Options:
   --dir <path>       default: local/deploy
+  --project-name <name> override Compose project name (lowercase a-z, 0-9, _, -)
   --pull             pull images before starting
   --wait-timeout <s> health wait in seconds; default: 120
   --dry-run          print compose commands without running them
@@ -31,6 +33,12 @@ while [ "$#" -gt 0 ]; do
       shift 2
       ;;
     --dir=*) DEPLOY_DIR="${1#*=}"; shift ;;
+    --project-name)
+      [ "$#" -ge 2 ] || die "--project-name requires a value"
+      PROJECT_NAME="$2"
+      shift 2
+      ;;
+    --project-name=*) PROJECT_NAME="${1#*=}"; shift ;;
     --wait-timeout)
       [ "$#" -ge 2 ] || die "--wait-timeout requires a value"
       WAIT_TIMEOUT="$2"
@@ -75,7 +83,16 @@ case "${DSH_TAG}" in
   latest|next|alpha) warn "DSH_TAG=${DSH_TAG} is a moving alias; prefer an immutable <version>-r<N> tag" ;;
 esac
 
+if [ -n "${PROJECT_NAME}" ]; then
+  case "${PROJECT_NAME}" in
+    *[!a-z0-9_-]*) die "--project-name must contain only lowercase a-z, 0-9, _ and -" ;;
+  esac
+fi
+
 COMPOSE_ARGS=(--project-directory "${DEPLOY_DIR}" -f "${DEPLOY_DIR}/docker-compose.yml")
+if [ -n "${PROJECT_NAME}" ]; then
+  COMPOSE_ARGS=(--project-name "${PROJECT_NAME}" "${COMPOSE_ARGS[@]}")
+fi
 
 run_compose() {
   if [ "${DRY_RUN}" = "1" ]; then

@@ -127,7 +127,7 @@ find "${TMP}/deploy/docker-compose.yml" -perm 644 | grep -q . || fail "docker-co
 assert_not_contains "${TMP}/deploy/.env" "{{"
 assert_contains "${TMP}/deploy/.env" "DSH_REQUIRE_SANDBOX=1"
 assert_contains "${TMP}/deploy/.env" "DSH_HOST_PORT=3081"
-assert_contains "${TMP}/deploy/.env" "DSH_PORT=3081"
+assert_not_contains "${TMP}/deploy/.env" "DSH_PORT="
 assert_contains "${TMP}/deploy/cordis.patch.yml" "baseURL: 'https://api.example.com/v1'"
 for var in DSH_HOST DSH_PUBLIC_URL DSH_TRUSTED_HOSTS DSH_TLS_CERT DSH_TLS_KEY DSH_EXTRA_ARGS; do
   assert_not_contains "${TMP}/deploy/.env" "${var}="
@@ -140,8 +140,11 @@ assert_contains "${TMP}/up.out" "up --detach --wait"
 [ "$(grep -c ' -f ' "${TMP}/up.out")" -eq 2 ] || fail "deploy-up must use exactly one compose file per command"
 "${ROOT}/deploy/scripts/deploy-up.sh" --dir "${TMP}/deploy" --pull --dry-run > "${TMP}/up-pull.out"
 assert_contains "${TMP}/up-pull.out" "pull"
+"${ROOT}/deploy/scripts/deploy-up.sh" --dir "${TMP}/deploy" --project-name dsh-verify-isolated --dry-run > "${TMP}/up-project.out"
+assert_contains "${TMP}/up-project.out" "--project-name dsh-verify-isolated"
 expect_failure "unknown option" "${ROOT}/deploy/scripts/deploy-up.sh" --dir "${TMP}/deploy" --proxy
-info "deploy-up dry-run is single-file and rejects --proxy"
+expect_failure "project-name" "${ROOT}/deploy/scripts/deploy-up.sh" --dir "${TMP}/deploy" --project-name Bad_Name
+info "deploy-up dry-run is single-file, supports project isolation and rejects --proxy"
 
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
   docker compose --project-directory "${TMP}/deploy" -f "${TMP}/deploy/docker-compose.yml" config --quiet
@@ -151,6 +154,7 @@ import json, sys
 d = json.load(open(sys.argv[1]))
 assert set(d["services"]) == {"dsh"}, d["services"].keys()
 s = d["services"]["dsh"]
+assert "container_name" not in s, s
 ports = s["ports"]
 assert len(ports) == 1, ports
 p = ports[0]
@@ -163,7 +167,30 @@ for var in ("DSH_HOST", "DSH_PUBLIC_URL", "DSH_TRUSTED_HOSTS", "DSH_TLS_CERT", "
     assert var not in env, var
 assert env["DSH_PORT"] == "3081", env
 PY
-  info "docker compose config is local-only with custom port"
+  DSH_HOST_PORT=4000 docker compose --project-directory "${TMP}/deploy" -f "${TMP}/deploy/docker-compose.yml" config --format json > "${TMP}/override.json"
+  python3 - "${TMP}/override.json" <<'PYCHECK'
+import json, sys
+d = json.load(open(sys.argv[1]))
+s = d["services"]["dsh"]
+p = s["ports"][0]
+assert p["target"] == 4000, p
+assert int(p["published"]) == 4000, p
+assert s["environment"]["DSH_PORT"] == "4000", s["environment"]
+PYCHECK
+  cp "${TMP}/deploy/.env" "${TMP}/deploy/.env.bak"
+  printf 'DSH_PORT=9999\n' >> "${TMP}/deploy/.env"
+  docker compose --project-directory "${TMP}/deploy" -f "${TMP}/deploy/docker-compose.yml" config --format json > "${TMP}/stale.json"
+  mv "${TMP}/deploy/.env.bak" "${TMP}/deploy/.env"
+  python3 - "${TMP}/stale.json" <<'PYCHECK'
+import json, sys
+d = json.load(open(sys.argv[1]))
+s = d["services"]["dsh"]
+p = s["ports"][0]
+assert p["target"] == 3081, p
+assert int(p["published"]) == 3081, p
+assert s["environment"]["DSH_PORT"] == "3081", s["environment"]
+PYCHECK
+  info "docker compose config is local-only and keeps host/container ports aligned"
 else
   info "docker compose not available; skipped compose config"
 fi
@@ -213,5 +240,13 @@ assert_contains "${ROOT}/Dockerfile" "node:24-bookworm-slim@sha256:"
 assert_contains "${ROOT}/Dockerfile" "USER node"
 assert_contains "${ROOT}/Dockerfile" "tini"
 info "Dockerfile pins and non-root runtime"
+
+assert_not_contains "${ROOT}/deploy/templates/docker-compose.yml" "container_name:"
+assert_contains "${ROOT}/tests/deploy-smoke.sh" "--project-name"
+assert_contains "${ROOT}/tests/deploy-smoke.sh" "ps -q dsh"
+assert_not_contains "${ROOT}/tests/deploy-smoke.sh" "HOST_PORT=3081"
+assert_contains "${ROOT}/.github/workflows/ci.yml" "deploy_dsh-data"
+assert_contains "${ROOT}/.github/workflows/ci.yml" "dsh.smoke.sentinel"
+info "deploy smoke isolation and CI sentinel regression guards"
 
 info "all local checks passed"

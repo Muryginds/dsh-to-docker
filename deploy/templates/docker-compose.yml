@@ -1,12 +1,13 @@
 services:
   dsh:
     image: ${DSH_IMAGE:-muryginds/dsh}:${DSH_TAG:-latest}
-    container_name: dsh
     restart: unless-stopped
     ports:
       - "127.0.0.1:${DSH_HOST_PORT:-3080}:${DSH_HOST_PORT:-3080}"
     env_file:
       - .env
+    environment:
+      DSH_PORT: ${DSH_HOST_PORT:-3080}
     # Если адрес провайдера резолвится только в сети организации, раскомментируйте:
     # dns:
     #   - 10.0.0.53

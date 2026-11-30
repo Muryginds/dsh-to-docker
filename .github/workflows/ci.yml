@@ -47,4 +47,15 @@ jobs:
         run: tests/runtime-smoke.sh dsh-to-docker:ci-${{ matrix.toolset }}
       - name: Deployment smoke test
         if: matrix.toolset == 'full'
-        run: tests/deploy-smoke.sh local/dsh-to-docker:ci-full
+        run: |
+          set -euo pipefail
+          cleanup_sentinel() {
+            docker rm -f dsh >/dev/null 2>&1 || true
+            docker volume rm deploy_dsh-data >/dev/null 2>&1 || true
+          }
+          trap cleanup_sentinel EXIT
+          docker volume create deploy_dsh-data >/dev/null
+          docker create --name dsh --label dsh.smoke.sentinel=true local/dsh-to-docker:ci-full >/dev/null
+          tests/deploy-smoke.sh local/dsh-to-docker:ci-full
+          docker volume inspect deploy_dsh-data >/dev/null
+          test "$(docker inspect --format '{{index .Config.Labels "dsh.smoke.sentinel"}}' dsh)" = "true"
