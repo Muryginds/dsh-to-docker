@@ -4,20 +4,18 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/deploy-common.sh"
 
 PULL=0
-PROXY=0
 WAIT_TIMEOUT=120
 
 usage() {
   cat <<'HELP'
-Usage: deploy/scripts/deploy-up.sh [--dir <path>] [--proxy] [--pull] [--dry-run]
+Usage: deploy/scripts/deploy-up.sh [--dir <path>] [--pull] [--dry-run]
 
-Validate a generated deployment and start it with docker compose up --detach
---wait. Run deploy/scripts/deploy-init.sh first. --proxy adds the optional Caddy
-example and requires Caddyfile plus proxy.env in the deployment directory.
+Validate a generated local-only deployment and start it with docker compose up
+--detach --wait. Run deploy/scripts/deploy-init.sh first. The host port is
+published only on 127.0.0.1.
 
 Options:
   --dir <path>       default: local/deploy
-  --proxy            enable the TLS + Basic Auth reverse proxy example
   --pull             pull images before starting
   --wait-timeout <s> health wait in seconds; default: 120
   --dry-run          print compose commands without running them
@@ -39,7 +37,6 @@ while [ "$#" -gt 0 ]; do
       shift 2
       ;;
     --wait-timeout=*) WAIT_TIMEOUT="${1#*=}"; shift ;;
-    --proxy) PROXY=1; shift ;;
     --pull) PULL=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -68,10 +65,7 @@ validate_image
 validate_permission_mode "${DSH_PERMISSION_MODE:-}"
 validate_require_sandbox "${DSH_REQUIRE_SANDBOX:-}"
 validate_port DSH_HOST_PORT "${DSH_HOST_PORT:-3080}"
-if [ -n "${DSH_PUBLIC_URL:-}" ]; then
-  validate_public_url "${DSH_PUBLIC_URL}"
-fi
-validate_trusted_hosts "${DSH_TRUSTED_HOSTS:-}"
+validate_local_only
 case "${DSH_WORKSPACE}" in
   /*) ;;
   *) die "DSH_WORKSPACE must be an absolute host path, got '${DSH_WORKSPACE}'" ;;
@@ -82,22 +76,6 @@ case "${DSH_TAG}" in
 esac
 
 COMPOSE_ARGS=(--project-directory "${DEPLOY_DIR}" -f "${DEPLOY_DIR}/docker-compose.yml")
-if [ "${PROXY}" = "1" ]; then
-  for file in "${DEPLOY_DIR}/Caddyfile" "${DEPLOY_DIR}/proxy.env"; do
-    [ -f "${file}" ] || die "missing ${file}; copy the files from deploy/examples first"
-  done
-  . "${DEPLOY_DIR}/proxy.env"
-  require_value DSH_PUBLIC_DOMAIN "set it in ${DEPLOY_DIR}/proxy.env"
-  require_value DSH_PROXY_AUTH_USER "set it in ${DEPLOY_DIR}/proxy.env"
-  require_value DSH_PROXY_AUTH_HASH "set it in ${DEPLOY_DIR}/proxy.env"
-  case "${DSH_PUBLIC_DOMAIN}" in
-    *://*|*/*|*[[:space:]]*) die "DSH_PUBLIC_DOMAIN must be a host name without scheme, path or spaces" ;;
-  esac
-  COMPOSE_ARGS+=(-f "${SCENARIO_DIR}/examples/docker-compose.proxy.yml")
-  if [ "${DSH_TLS_ISSUER:-internal}" = "internal" ]; then
-    warn "Caddy will use its local CA; install/trust its root certificate before opening the UI"
-  fi
-fi
 
 run_compose() {
   if [ "${DRY_RUN}" = "1" ]; then
