@@ -144,6 +144,24 @@ assert_contains "${TMP}/up-pull.out" "pull"
 assert_contains "${TMP}/up-project.out" "--project-name dsh-verify-isolated"
 expect_failure "unknown option" "${ROOT}/deploy/scripts/deploy-up.sh" --dir "${TMP}/deploy" --proxy
 expect_failure "project-name" "${ROOT}/deploy/scripts/deploy-up.sh" --dir "${TMP}/deploy" --project-name Bad_Name
+expect_failure "non-empty" "${ROOT}/deploy/scripts/deploy-up.sh" --dir "${TMP}/deploy" --project-name=
+expect_failure "non-empty" "${ROOT}/deploy/scripts/deploy-up.sh" --dir "${TMP}/deploy" --project-name ""
+mkdir -p "${TMP}/compose-mock-bin"
+cat > "${TMP}/compose-mock-bin/docker" <<'MOCK'
+#!/usr/bin/env bash
+case "$1" in
+  compose) exit 0 ;;
+  *) exit 1 ;;
+esac
+MOCK
+chmod +x "${TMP}/compose-mock-bin/docker"
+PATH="${TMP}/compose-mock-bin:$PATH" "${ROOT}/deploy/scripts/deploy-up.sh" --dir "${TMP}/deploy" --project-name dsh-verify-isolated > "${TMP}/up-project-hints.out"
+assert_contains "${TMP}/up-project-hints.out" "docker compose -p dsh-verify-isolated logs -f dsh"
+assert_contains "${TMP}/up-project-hints.out" "docker compose -p dsh-verify-isolated down"
+assert_contains "${TMP}/up-project-hints.out" "COMPOSE_PROJECT_NAME=dsh-verify-isolated"
+PATH="${TMP}/compose-mock-bin:$PATH" "${ROOT}/deploy/scripts/deploy-up.sh" --dir "${TMP}/deploy" > "${TMP}/up-default-hints.out"
+assert_contains "${TMP}/up-default-hints.out" "docker compose logs -f dsh"
+assert_not_contains "${TMP}/up-default-hints.out" " -p "
 info "deploy-up dry-run is single-file, supports project isolation and rejects --proxy"
 
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then

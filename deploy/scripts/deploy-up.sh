@@ -35,10 +35,15 @@ while [ "$#" -gt 0 ]; do
     --dir=*) DEPLOY_DIR="${1#*=}"; shift ;;
     --project-name)
       [ "$#" -ge 2 ] || die "--project-name requires a value"
+      [ -n "$2" ] || die "--project-name requires a non-empty value"
       PROJECT_NAME="$2"
       shift 2
       ;;
-    --project-name=*) PROJECT_NAME="${1#*=}"; shift ;;
+    --project-name=*)
+      PROJECT_NAME="${1#*=}"
+      [ -n "${PROJECT_NAME}" ] || die "--project-name requires a non-empty value"
+      shift
+      ;;
     --wait-timeout)
       [ "$#" -ge 2 ] || die "--wait-timeout requires a value"
       WAIT_TIMEOUT="$2"
@@ -118,7 +123,14 @@ fi
 info "starting services and waiting for health checks"
 run_compose up --detach --wait --wait-timeout "${WAIT_TIMEOUT}"
 if [ "${DRY_RUN}" != "1" ]; then
+  PROJECT_ARGS=""
+  if [ -n "${PROJECT_NAME}" ]; then
+    PROJECT_ARGS=" -p ${PROJECT_NAME}"
+    info "project: ${PROJECT_NAME}"
+    info "manual compose commands must use -p ${PROJECT_NAME} or COMPOSE_PROJECT_NAME=${PROJECT_NAME}"
+  fi
   info "started: ${DEPLOY_DIR}"
-  info "logs:  cd ${DEPLOY_DIR} && docker compose logs -f dsh"
+  info "logs:  cd ${DEPLOY_DIR} && docker compose${PROJECT_ARGS} logs -f dsh"
+  info "stop:  cd ${DEPLOY_DIR} && docker compose${PROJECT_ARGS} down"
   info "open the token URL from the logs; do not share it"
 fi

@@ -55,7 +55,9 @@ Node.js на хосте не нужен.
 
 Дефолтный образ `0.2.2-rc.5-r2` опубликован до local-only entrypoint. Он работает с этим Compose, но не содержит новых проверок entrypoint. Для ограничений из текущей версии репозитория используйте образ, собранный из неё, или более новый опубликованный тег после его выхода.
 
-`deploy-up.sh` принимает `--project-name <name>`, если нужно изолировать проект от другого развёртывания. Имя должно содержать только строчные `a-z`, `0-9`, `_` и `-`.
+`deploy-up.sh` принимает `--project-name <name>`, если нужно изолировать проект от другого развёртывания. Имя должно содержать только строчные `a-z`, `0-9`, `_` и `-`; пустое значение отклоняется.
+
+Если проект запущен с `--project-name`, все ручные команды Compose для этого стека должны использовать то же имя: `-p <name>` или `COMPOSE_PROJECT_NAME=<name>`. Без этого `logs`, `down`, `exec` и другие команды обратятся к default-проекту по basename каталога, обычно `deploy`.
 
 ## Запуск
 
@@ -78,6 +80,23 @@ docker compose down
 ```
 
 `docker compose down -v` дополнительно удаляет том состояния.
+
+Для изолированного проекта:
+
+```sh
+deploy/scripts/deploy-up.sh --pull --project-name demo-isolated
+cd local/deploy
+docker compose -p demo-isolated logs -f dsh
+docker compose -p demo-isolated down
+```
+
+Или через переменную окружения:
+
+```sh
+export COMPOSE_PROJECT_NAME=demo-isolated
+docker compose logs -f dsh
+docker compose down
+```
 
 ## Тома и состояние
 
@@ -127,4 +146,4 @@ DSH_REQUIRE_SANDBOX=1
 | Имя провайдера не резолвится | раскомментировать `dns` или `extra_hosts` в сгенерированном Compose |
 | Ошибка сертификата провайдера | смонтировать корпоративный CA и задать `NODE_EXTRA_CA_CERTS` |
 | Healthcheck не проходит | проверить `docker compose logs dsh`, порт и `/favicon.svg` |
-| Конфликт контейнера или проекта | проверить `docker compose ps`; при необходимости задать `--project-name` или остановить старый проект |
+| Конфликт контейнера или проекта | проверить `docker compose ps`; при необходимости задать `--project-name` и использовать `-p <name>` в ручных командах |
