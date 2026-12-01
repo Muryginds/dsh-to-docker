@@ -45,15 +45,12 @@ DSH_TAG="${DSH_TAG:-0.2.2-rc.5-r2}"
 DSH_HOST_PORT="${DSH_HOST_PORT:-3080}"
 DSH_PERMISSION_MODE="${DSH_PERMISSION_MODE:-}"
 DSH_REQUIRE_SANDBOX="${DSH_REQUIRE_SANDBOX:-}"
-DSH_PUBLIC_URL="${DSH_PUBLIC_URL:-http://localhost:${DSH_HOST_PORT}/}"
-DSH_TRUSTED_HOSTS="${DSH_TRUSTED_HOSTS:-}"
 
 validate_image
 validate_port DSH_HOST_PORT "${DSH_HOST_PORT}"
 validate_permission_mode "${DSH_PERMISSION_MODE}"
 validate_require_sandbox "${DSH_REQUIRE_SANDBOX}"
-validate_public_url "${DSH_PUBLIC_URL}"
-validate_trusted_hosts "${DSH_TRUSTED_HOSTS}"
+validate_local_only
 case "${DSH_WORKSPACE}" in
   /*) ;;
   *) die "DSH_WORKSPACE must be an absolute host path, got '${DSH_WORKSPACE}'" ;;
@@ -69,7 +66,6 @@ content="${content//\{\{DSH_IMAGE\}\}/$(sq "${DSH_IMAGE}")}"
 content="${content//\{\{DSH_TAG\}\}/$(sq "${DSH_TAG}")}"
 content="${content//\{\{DSH_HOST_PORT\}\}/${DSH_HOST_PORT}}"
 content="${content//\{\{DSH_WORKSPACE\}\}/$(sq "${DSH_WORKSPACE}")}"
-content="${content//\{\{DSH_PUBLIC_URL\}\}/$(sq "${DSH_PUBLIC_URL}")}"
 
 perm_line="DSH_PERMISSION_MODE={{DSH_PERMISSION_MODE}}"
 if [ -n "${DSH_PERMISSION_MODE}" ]; then
@@ -82,12 +78,6 @@ if [ -n "${DSH_REQUIRE_SANDBOX}" ]; then
   content="${content//"${require_line}"/DSH_REQUIRE_SANDBOX=${DSH_REQUIRE_SANDBOX}}"
 else
   content="${content//"${require_line}"/#DSH_REQUIRE_SANDBOX=}"
-fi
-hosts_line="#DSH_TRUSTED_HOSTS={{DSH_TRUSTED_HOSTS}}"
-if [ -n "${DSH_TRUSTED_HOSTS}" ]; then
-  content="${content//"${hosts_line}"/DSH_TRUSTED_HOSTS=$(sq "${DSH_TRUSTED_HOSTS}")}"
-else
-  content="${content//"${hosts_line}"/#DSH_TRUSTED_HOSTS=}"
 fi
 
 write_file "${DEPLOY_DIR}/.env" "${content}" 600

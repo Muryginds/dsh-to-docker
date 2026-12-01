@@ -1,54 +1,36 @@
 # AGENTS.md
 
-## What this repo is
+## Repo
 
-Packaging of the npm package `@deepseek-ai/dsh` (DeepSeek Harness) as a Docker image. The dsh source is not here (upstream: https://github.com/deepseek-ai/deepseek-harness). There is no app code, `node_modules`, linter or test suite; changes are verified with the build scripts and by running the image.
+Packaging of npm `@deepseek-ai/dsh` as a Docker image. Upstream: https://github.com/deepseek-ai/deepseek-harness. No app code or `node_modules` here.
 
-Two user paths:
+Two paths:
 
-1. **release/** — build and publish the image: `release/scripts/release-env.sh` → `release/scripts/docker-login.sh` → `release/scripts/build.sh` → `release/scripts/publish.sh`.
-2. **deploy/** — generate a workstation deployment: `deploy/scripts/deploy-init.sh` renders `deploy/templates/` into `local/deploy/` (`.env`, `docker-compose.yml`, `cordis.patch.yml`).
+1. `release/` — build and publish: `release-env.sh` → `docker-login.sh` → `build.sh` → `publish.sh`.
+2. `deploy/` — local workstation deployment: `deploy-init.sh` renders templates into `local/deploy/`.
 
-`release/env`, `deploy/env` and `local/` are gitignored. `release/env.example`, `deploy/env.example` and `deploy/templates/` are tracked; keep internal addresses and tokens out of them.
+`release/env`, `deploy/env` and `local/` are gitignored. Keep secrets out of tracked files.
 
-## Verify changes
+## Verify
 
-- `tests/verify.sh` runs bash syntax, ShellCheck (when installed), release/deploy dry-runs, generated-file checks, Compose config (when `docker compose` is available), entrypoint mocks and validation paths. CI (`.github/workflows/ci.yml`) additionally builds `full`/`minimal` images, runs `tests/runtime-smoke.sh <image>` and runs `tests/proxy-smoke.sh <image>` for `full`; it never publishes.
-- `bash -n release/scripts/*.sh deploy/scripts/*.sh docker-entrypoint.sh`
-- `release/scripts/release-env.sh --dry-run --yes --image muryginds/dsh --version latest --toolset full --platforms linux/amd64 --username user --token secret` prints `release/env` with the token replaced by `<redacted>`.
-- `DSH_RELEASE_ENV=<file> release/scripts/docker-login.sh --dry-run` prints the `docker login` command without the token.
-- `DSH_RELEASE_ENV=<file> release/scripts/build.sh --dry-run --yes` and `release/scripts/publish.sh --dry-run --yes` print the docker commands without running them; combine with `--version`, `--toolset minimal`, `--platforms linux/amd64,linux/arm64`, bad values (validation paths) to cover variants.
-- `deploy/scripts/deploy-init.sh --dry-run --env <tmp-env> --dir <tmp-dir>` prints the paths without writing. A real run creates `.env`, `docker-compose.yml` and `cordis.patch.yml`; `docker compose config` in that directory must succeed.
-- Prompts appear only when stdin and stdout are TTYs. Agent shells are not TTYs, so the scripts silently use defaults and `publish.sh` needs `--yes`; to exercise the prompts use `expect`.
-- With Docker running: `release/scripts/build.sh --version <v>` loads the image and runs `docker run --rm <image> --version` (the entrypoint forwards `--version` to dsh; do not pass `dsh --version` as container args); on an Apple Silicon Mac add `--platforms linux/arm64` for a native build (a `linux/amd64` build is emulated, and the smoke test only warns when emulation is unavailable).
-- Inspect the image with `docker run --rm --entrypoint sh <image> -c '...'`: the entrypoint forwards every command to `dsh`, so without `--entrypoint` a shell command is parsed as a dsh command. The package dir is root-owned; run node probes with `cd` into it and `--input-type=module -e`, not by writing files.
-- Check entry ids and flags of the installed version with `docker run --rm <image> --profile web --dump-default-config` and `docker run --rm <image> web --help` (the latter boots part of the tree, ~2.5 s).
-- Runtime check: `docker run -d -p 3080:3080 -v <vol>:/data <image>`, wait for a `token=` line in `docker logs`, then `curl` the URL with a cookie jar (expect 303, then 200 on `/`; `/api/*` under a foreign `Host` gives 403).
-- Model calls, a custom provider and the bash tool can be exercised without a real key: run a mock OpenAI-compatible server container on a docker network (streaming `POST /v1/chat/completions`, `GET /v1/models`), mount a home-level `cordis.patch.yml` (row `llm-pi-ai`, `providers.llm-provider` with `api`, literal `baseURL`, `models`) at `/data/.dsh/cordis.patch.yml`, and run `dsh --patch <overlay whose row agent-default-model names the provider and model> --profile headless "..."` with `DSH_PERMISSION_MODE=danger-full-access` and `LLM_PROVIDER_API_KEY` set. Let the mock answer the first tool-bearing request with a `bash` tool call (`description` and `command` are both required); the command's output arrives in the next request's `tool` message.
-- `docker compose` needs `local/deploy/.env` to exist and `DSH_TAG` pointing at a tag that exists locally; never commit `release/env`, `deploy/env` or `local/` (they hold `DOCKERHUB_TOKEN`, `LLM_PROVIDER_API_KEY` and the provider address).
-- Never run `publish.sh` without `--dry-run` as a test: with `--yes --allow-dirty` nothing stops it before the push.
-- `docker compose exec` starts with the container's original environment, not the entrypoint's exports; pass `-e DSH_PERMISSION_MODE=...` when running headless inside a running service.
-- Upstream is a developer preview with breaking changes: confirm flags, env vars and config ids against the installed version or the upstream docs before changing `docker-entrypoint.sh`, templates or scripts.
+- `tests/verify.sh`: bash syntax, ShellCheck when installed, release/deploy dry-runs, generated-file checks, Compose config when available, entrypoint mocks, validation paths.
+- CI builds `full`/`minimal`, runs `tests/runtime-smoke.sh <image>` and `tests/deploy-smoke.sh <image>` for `full`; never publishes.
+- With Docker: `release/scripts/build.sh --version <v>` loads image and runs `docker run --rm <image> --version`. On Apple Silicon add `--platforms linux/arm64`.
+- Inspect image with `--entrypoint sh`; entrypoint forwards other commands to dsh.
+- Runtime check: `docker run -d -p 127.0.0.1::3080 -v <vol>:/data <image>`, wait for `token=`, curl with cookie jar.
+- Never run `publish.sh` without `--dry-run` as a test.
+- Upstream is developer preview: confirm flags/env/config ids against installed version before changing entrypoint/templates.
 
 ## Constraints
 
-- Scripts run on macOS default `/bin/bash` 3.2 and in WSL bash 5: no associative arrays, `mapfile`, `${var,,}`, `local -n`; guard possibly empty arrays under `set -u` with `${arr[@]+"${arr[@]}"}`. Shell scripts carry no comments; user-facing text is in `--help`, the READMEs and the env templates.
-- `.gitattributes` forces LF (the repo is also used from Windows + WSL): shebang scripts must stay LF and executable; the Dockerfile relies on `COPY --chmod=0755`.
-- `.dockerignore` is an allowlist (`*`, then `!Dockerfile`, `!docker-entrypoint.sh`): any new file the build needs must be added there.
-- `COPY --from` of a single symlink dereferences it (the `dsh` launcher then breaks on relative imports), and copying the whole `/usr/local/bin` duplicates the 118 MB `node` binary. The Dockerfile therefore regenerates bin symlinks from the packages' `bin` fields and must overwrite the base image's `pnpm`/`pnpx` Corepack shims, which would otherwise download pnpm 12 at runtime.
-- npm 11 in the base image skips dependency install scripts by default (`allow-scripts` policy). Verified harmless on Linux for 0.2.2-rc.5 (koffi loads from its `@koromix/*` platform packages, node-pty's `spawn-helper` is darwin-only); re-check if a native feature breaks after bumping the base image or dsh.
-- Most of the image size is dsh's own npm payload (sources, maps, wasm); do not strip it — the `dsh-doc` skill reads the installed source.
-- `dsh web --host` rejects wildcard addresses, so `docker-entrypoint.sh` detects the container IP; `--no-open` is mandatory (no browser); `DSH_TRUSTED_HOSTS` becomes repeated `--trusted-host` (the fence applies to `/api`, not to `/` or the token exchange).
-- `docker-entrypoint.sh` validates port/profile/permission/TLS inputs, fails early when state directories are unwritable, probes bwrap/Landlock and, when neither works and `DSH_PERMISSION_MODE` is unset, exports `danger-full-access` with a warning. `DSH_REQUIRE_SANDBOX=1` refuses that fallback and also refuses an explicit `danger-full-access`. `probe()` from `@deepseek-ai/node-addon-system/landlock-run` returns a plain string synchronously. Docker Desktop's VM kernel has no Landlock (`/sys/kernel/security/lsm` is `capability,yama`) and bwrap needs `--privileged`.
-- dsh rejects an empty `DSH_PERMISSION_MODE` (22 plugins stay inactive and the bash/fs tools vanish), so the entrypoint unsets an empty value. The variable decides the preset fresh sessions start from (`danger-full-access` runs commands unconfined; `--permission-mode` does the same for headless). Modes: `read-only`, `workspace-write`, `danger-full-access`.
-- `DSH_PERMISSION_MODE` and other upstream env vars are read in bundle YAML (`!!js` expressions in `cordis.patch.yml`), not in JS; grep `*.yml` too when checking what a version supports. The deployment patch deliberately does **not** use `!!js`: `baseURL` is a plain string field and has no `baseURLEnv`, so `deploy-patch.sh` substitutes the literal value from `deploy/env`. `apiKeyEnv: LLM_PROVIDER_API_KEY` remains because dsh reads that env var itself.
-- Any entrypoint command other than `web`/`healthcheck` passes straight to `dsh` (`docker run <image> --version`, `headless "task"`).
-- `release/scripts/common.sh` loads `${DSH_RELEASE_ENV:-release/env}` when present; CLI flags override it. `release-env.sh` writes that file with mode 600; `docker-login.sh` reads it and passes the token on stdin. Base image, npm registry and buildx builder are not part of `release/env`; use `--node-image`, `--npm-registry` and `--builder`.
-- `deploy/scripts/deploy-common.sh` loads `${DSH_DEPLOY_ENV:-deploy/env}`. `deploy-init.sh` copies `deploy/env.example` to `deploy/env` when missing and asks to fill the required fields; it then calls `deploy-env.sh`, `deploy-compose.sh` and `deploy-patch.sh`. Each accepts `--dir`, `--env`, `--force` and `--dry-run`; `write_file` skips existing files unless `--force` is set.
-- `deploy-env.sh` renders `deploy/templates/docker.env.example` into `local/deploy/.env` with mode 600; generated `docker-compose.yml` and `cordis.patch.yml` are mode 644 so the container user can read the bind-mounted patch even when the host uid differs; empty `DSH_PERMISSION_MODE`, `DSH_REQUIRE_SANDBOX` and `DSH_TRUSTED_HOSTS` stay commented, while `DSH_PUBLIC_URL` defaults to the loopback host port. Shared validation helpers live in `deploy-common.sh`. `docker-compose.yml` loads that file with `env_file: .env`, so the container sees every variable listed there.
-- Tag scheme: `publish.sh` (`compute_publish_tags` in `release/scripts/common.sh`) pushes an immutable `<version>[-<toolset>]-r<N>` and moves the aliases `<version>[-<toolset>]` plus one per npm dist-tag pointing at that version; `next_free_revision` probes the registry, an existing `-r<N>` needs `--overwrite`, an uncommitted tree needs `--allow-dirty`, and the git commit travels as `VCS_REF` into the `org.opencontainers.image.revision` label. `build.sh` only tags aliases locally. Dist-tags come from `${NPM_REGISTRY%/}/-/package/@deepseek-ai/dsh/dist-tags`.
-- Multi-platform pushes need a `docker-container` buildx builder: the script creates `dsh-builder` on demand and selects it with `--builder`, leaving the global default builder alone. `--load` works for a single platform only, which is why `build.sh` and `publish.sh` are separate.
-- `docker buildx imagetools inspect` prints `Platform:` lines only for multi-arch indexes; `manifest_platforms` in `release/scripts/common.sh` reads both shapes (`--raw` for indexes, `--format '{{.Image.OS}}/{{.Image.Architecture}}'` for a single manifest).
-- `require_login` asks the credential helper (`docker-credential-desktop list`) whether the store is empty, so `publish.sh` fails before building when only `credsStore` is set in `~/.docker/config.json`.
-- `NODE_ENV` is deliberately not set in the image (it would make the agent's own `npm install` skip devDependencies).
-- READMEs and env templates are written in Russian; script output is English. Dockerfile defaults pin dsh `0.2.2-rc.5`, pnpm `11.29.0` and a `node:24-bookworm-slim` digest; `deploy/env.example` defaults to the verified immutable image tag `0.2.2-rc.5-r2`. The optional Caddy example (`deploy/examples/`) uses `ports: !reset []`, a shared Docker network, DSH bound to its container IP (not loopback), TLS + Basic Auth and requires Compose v2.24.4+. `tests/verify.sh` and standalone `tests/proxy-smoke.sh` check the Compose version before relying on `!reset`; the proxy smoke rejects unsupported versions before creating deployment files. `tests/proxy-smoke.sh` checks actual host bindings with `docker port dsh`, not `docker compose port`: the latter can report an exposed but unpublished container port as `0.0.0.0:0`. Healthcheck uses anonymous `/favicon.svg` with `curl --fail`.
+- Scripts target macOS bash 3.2 and WSL bash 5: no associative arrays, `mapfile`, `${var,,}`, `local -n`; guard empty arrays under `set -u`.
+- Shell scripts carry no comments; user-facing text lives in `--help`, READMEs and env templates.
+- `.gitattributes` forces LF; scripts stay executable. `.dockerignore` is an allowlist: new build inputs must be added.
+- Dockerfile regenerates bin symlinks from package `bin` fields and overwrites Corepack pnpm shims. Do not strip dsh npm payload; `dsh-doc` reads installed source.
+- `dsh web --host` rejects wildcard addresses; entrypoint detects container IP. `--no-open` is mandatory. Local-only image rejects `DSH_HOST`, `DSH_PUBLIC_URL`, `DSH_TRUSTED_HOSTS`, `DSH_TLS_*`, `DSH_EXTRA_ARGS`.
+- Entrypoint validates port/profile/permission/sandbox inputs, fails on unwritable state dirs, probes bwrap/Landlock. Without a working sandbox and explicit mode it falls back to `danger-full-access` with warning. `DSH_REQUIRE_SANDBOX=1` refuses fallback and explicit `danger-full-access`.
+- Empty `DSH_PERMISSION_MODE` is unset because dsh rejects it. Modes: `read-only`, `workspace-write`, `danger-full-access`.
+- Deployment patch uses literal `baseURL` and `apiKeyEnv: LLM_PROVIDER_API_KEY`; no `!!js`.
+- `deploy-env.sh` writes `.env` mode 600; Compose and patch mode 644 so container user can read bind-mounted patch. Compose has no fixed `container_name`, publishes only `127.0.0.1:${DSH_HOST_PORT}:${DSH_HOST_PORT}`, and injects `DSH_PORT=${DSH_HOST_PORT}` via `environment` so shell overrides and stale `.env` cannot split host/container ports. `deploy-up.sh --project-name` isolates projects, rejects empty names, and prints manual Compose hints with `-p`; docs require the same project name for `logs`, `down`, `exec`.
+- Release tag scheme: immutable `<version>[-<toolset>]-r<N>`, moving aliases, `--overwrite` for existing revision, `--allow-dirty` for dirty tree, `VCS_REF` OCI label. Multi-platform push needs `docker-container` buildx builder.
+- READMEs and env templates are Russian; script output English. Dockerfile pins dsh `0.2.2-rc.5`, pnpm `11.29.0`, node digest. Deploy default image tag `0.2.2-rc.5-r2` predates the local-only entrypoint; docs must keep that caveat until a newer image is published. Healthcheck uses anonymous `/favicon.svg` with `curl --fail`.

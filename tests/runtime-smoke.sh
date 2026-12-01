@@ -35,6 +35,11 @@ for _ in $(seq 1 60); do
   sleep 1
 done
 [ -n "${PORT}" ] || fail "server did not print a token URL"
+BINDINGS="$(docker port "${NAME}" 3080/tcp)"
+case "${BINDINGS}" in
+  127.0.0.1:*) ;;
+  *) fail "runtime smoke must publish only on 127.0.0.1: ${BINDINGS}" ;;
+esac
 BASE="http://127.0.0.1:${PORT}"
 
 code() {
@@ -53,4 +58,4 @@ URL="${URL/http:\/\/localhost:3080/${BASE}}"
 [ "$(code --cookie-jar "${JAR}" --location "${URL}")" = "200" ] || fail "token exchange failed"
 [ "$(code --cookie "${JAR}" "${BASE}/")" = "200" ] || fail "session cookie was not accepted"
 [ "$(code --cookie "${JAR}" --header 'Host: foreign.invalid' "${BASE}/api/anything")" = "403" ] || fail "foreign Host was not rejected"
-printf 'ok: runtime smoke passed for %s (user, version, favicon, token, cookie, Host fence)\n' "${IMAGE}"
+printf 'ok: runtime smoke passed for %s (user, version, loopback, favicon, token, cookie, Host fence)\n' "${IMAGE}"

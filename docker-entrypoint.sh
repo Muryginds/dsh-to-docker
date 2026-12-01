@@ -54,12 +54,12 @@ validate_runtime() {
   if [ "${DSH_REQUIRE_SANDBOX:-0}" = "1" ] && [ "${DSH_PERMISSION_MODE:-}" = "danger-full-access" ]; then
     die "DSH_REQUIRE_SANDBOX=1 cannot be combined with DSH_PERMISSION_MODE=danger-full-access"
   fi
-  if [ -n "${DSH_TLS_CERT:-}" ] && [ -n "${DSH_TLS_KEY:-}" ]; then
-    [ -r "${DSH_TLS_CERT}" ] || die "DSH_TLS_CERT is not readable: ${DSH_TLS_CERT}"
-    [ -r "${DSH_TLS_KEY}" ] || die "DSH_TLS_KEY is not readable: ${DSH_TLS_KEY}"
-  elif [ -n "${DSH_TLS_CERT:-}" ] || [ -n "${DSH_TLS_KEY:-}" ]; then
-    die "DSH_TLS_CERT and DSH_TLS_KEY must be set together"
-  fi
+  local var
+  for var in DSH_HOST DSH_PUBLIC_URL DSH_TRUSTED_HOSTS DSH_TLS_CERT DSH_TLS_KEY DSH_EXTRA_ARGS; do
+    if [ -n "${!var:-}" ]; then
+      die "${var} is not supported; this image is local-only (127.0.0.1 on the host)"
+    fi
+  done
 }
 
 detect_host() {
@@ -125,42 +125,18 @@ select_permission_mode() {
 }
 
 web_args() {
-  WEB_ARGS=(--profile "${DSH_PROFILE}" --no-open --host "${BIND_HOST}" --port "${DSH_PORT}")
-  local public_url="${DSH_PUBLIC_URL-http://localhost:${DSH_PORT}/}"
-  if [ -n "${public_url}" ] && [ "${public_url}" != "none" ]; then
-    WEB_ARGS+=(--public-url "${public_url}")
-  fi
-  local entry
-  while IFS= read -r entry; do
-    [ -n "${entry}" ] || continue
-    case "${entry}" in
-      *[[:space:]]*) die "DSH_TRUSTED_HOSTS entries must not contain whitespace: '${entry}'" ;;
-    esac
-    WEB_ARGS+=(--trusted-host "${entry}")
-  done < <(printf '%s\n' "${DSH_TRUSTED_HOSTS:-}" | tr ',' '\n')
-  if [ -n "${DSH_TLS_CERT:-}" ]; then
-    WEB_ARGS+=(--tls-cert "${DSH_TLS_CERT}" --tls-key "${DSH_TLS_KEY}")
-  fi
-  local extra=()
-  read -r -a extra <<< "${DSH_EXTRA_ARGS:-}"
-  WEB_ARGS+=(${extra[@]+"${extra[@]}"})
+  WEB_ARGS=(--profile "${DSH_PROFILE}" --no-open --host "${BIND_HOST}" --port "${DSH_PORT}" --public-url "http://localhost:${DSH_PORT}/")
 }
 
 healthcheck() {
-  local host port scheme
+  local host
   local args=(--fail --silent --show-error --output /dev/null --max-time 4)
   host="$(cat "${HOST_FILE}" 2>/dev/null || true)"
   [ -n "${host}" ] || host="$(detect_host)"
   case "${host}" in
     *:*) host="[${host}]" ;;
   esac
-  port="${DSH_PORT}"
-  scheme="http"
-  if [ -n "${DSH_TLS_CERT:-}" ]; then
-    scheme="https"
-    args+=(--insecure)
-  fi
-  curl "${args[@]}" "${scheme}://${host}:${port}/favicon.svg"
+  curl "${args[@]}" "http://${host}:${DSH_PORT}/favicon.svg"
 }
 
 case "${1:-web}" in
@@ -169,7 +145,7 @@ case "${1:-web}" in
     validate_runtime
     ensure_writable
     select_permission_mode
-    BIND_HOST="${DSH_HOST:-$(detect_host)}"
+    BIND_HOST="$(detect_host)"
     printf '%s\n' "${BIND_HOST}" > "${HOST_FILE}" || die "cannot write ${HOST_FILE}"
     web_args
     log "profile=${DSH_PROFILE} host=${BIND_HOST} port=${DSH_PORT} home=${DSH_HOME}"

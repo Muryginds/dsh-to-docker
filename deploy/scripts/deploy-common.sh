@@ -141,29 +141,13 @@ validate_require_sandbox() {
   esac
 }
 
-validate_public_url() {
-  local url="$1"
-  case "${url}" in
-    http://*|https://*) ;;
-    *) die "DSH_PUBLIC_URL must start with http:// or https://, got '${url}'" ;;
-  esac
-  case "${url}" in
-    *[[:space:]]*|*\'*|*\"*|*'#'*|*'?'*)
-      die "DSH_PUBLIC_URL must not contain spaces, quotes, '#' or '?'"
-      ;;
-  esac
-}
-
-validate_trusted_hosts() {
-  local entry
-  while IFS= read -r entry; do
-    [ -n "${entry}" ] || continue
-    case "${entry}" in
-      *[[:space:]]*|*'*'*|*://*|*/*)
-        die "DSH_TRUSTED_HOSTS must be comma-separated host[:port] authorities without wildcards: '${entry}'"
-        ;;
-    esac
-  done < <(printf '%s\n' "${1:-}" | tr ',' '\n')
+validate_local_only() {
+  local var
+  for var in DSH_HOST DSH_PUBLIC_URL DSH_TRUSTED_HOSTS DSH_TLS_CERT DSH_TLS_KEY DSH_EXTRA_ARGS; do
+    if [ -n "${!var:-}" ]; then
+      die "${var} is not supported; deployment is local-only (127.0.0.1 on the host)"
+    fi
+  done
 }
 
 validate_image() {
